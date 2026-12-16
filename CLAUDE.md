@@ -60,7 +60,7 @@ in [`README.md`](README.md).
 | `src/logging.rs`       | `tracing` setup, UTC microsecond timestamps                          |
 | `src/clock.rs`         | pure time formatting                                                 |
 | `src/frame.rs`         | `Frame`/`Observation` shared by the sources, callsign/path/HEY parsing |
-| `src/aprs.rs`          | APRS uncompressed position                                           |
+| `src/aprs.rs`          | APRS position: uncompressed and compressed (base-91, GGA altitude)   |
 | `src/console/`         | source: net console `RX_FRAME` lines and the raw MeshCom frame       |
 | `src/kiss/`            | source: KISS deframer, AX.25, RxMeta/SrcInfo assembly                |
 | `src/node_http/`       | source: own callsign/position from `/getparam/` (raw HTTP client)    |
