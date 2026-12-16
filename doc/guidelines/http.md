@@ -72,6 +72,8 @@ balancers and monitoring can probe the service without credentials.
 
 - `/health` MUST always be present. Other check endpoints (for example `/ready`) MAY be added and
   follow the same rules.
+- When the program serves HTTPS too, they answer on both HTTP and HTTPS (§10.1), unless the
+  project requires a different behaviour.
 - They live at the root of the server: not under the API prefix, not versioned, not
   authenticated.
 - They answer `GET` (and `HEAD`) with **only** these status codes:
@@ -179,12 +181,56 @@ Error responses use the Problem Details format (RFC 9457), with
 
 ## 8. Logging
 
-- Every request is logged once, when it completes, with method, path, status code and duration, in
-  an access log separate from the rest of the program's logs.
-- Check endpoints (§4.1) are logged at a lower level than other requests, so that frequent probes
-  do not flood the logs.
-- Query strings, headers and bodies are logged only when they cannot contain credentials or
-  personal data.
+### 8.1 The access log
+
+- Every request is logged once, when it completes, in an **access log**: its own output,
+  separate from the program's application log (a file of its own next to the program's log file,
+  never mixed into it).
+- **Format: the Combined Log Format** (as Apache's `combined` and nginx's default), with the
+  request's duration added as the last field, so the usual tools (GoAccess, fail2ban, log
+  shippers) read it as is:
+
+  ```
+  203.0.113.7 - - [09/Dec/2026:10:15:03 +0000] "GET /api/v1/status HTTP/1.1" 200 1234 "https://app.example/" "Mozilla/5.0 (X11; Linux x86_64)" 0.012
+  ```
+
+  | Field          | Content                                                                        |
+  |----------------|--------------------------------------------------------------------------------|
+  | client         | the client's IP address (§8.2), `-` when unknown                               |
+  | ident, user    | `-` and `-`                                                                    |
+  | time           | when the request arrived, `[dd/Mon/yyyy:HH:MM:SS +0000]`, always UTC           |
+  | request        | `"METHOD target PROTOCOL"`, the target with its query string                   |
+  | status         | the status code sent                                                           |
+  | bytes          | the size of the body sent, `-` when none or unknown (streams, upgrades)        |
+  | referer, agent | `"Referer"`, `"User-Agent"`, `"-"` when missing                                |
+  | duration       | seconds from the request to the answer, three decimals                         |
+
+  Inside quotes, `"` and `\` are escaped with a `\`, and control characters and bytes outside
+  printable ASCII as `\xHH`, so a client cannot forge a line or a field.
+- The application log's line rules (a leading RFC 3339 timestamp, a level) do not apply to the
+  access log: it keeps its standard format.
+- The access log has its own settings like the other outputs: enabled, level and file name. When
+  it is disabled, its lines go to standard output in the same format (the usual place for a
+  container), and never to the application log.
+- Check endpoints (§4.1) are logged at a lower level (`debug`) than other requests (`info`), so
+  that frequent probes do not flood the log.
+- The query string, the Referer and the User-Agent are logged: query strings never carry
+  credentials (§6), and the client's address and agent are what an access log is for. Other
+  headers and bodies are logged only when they cannot contain credentials or personal data.
+
+### 8.2 The client's address behind a reverse proxy
+
+- By default the client is the peer of the connection.
+- A setting lists the headers that carry the real client's address (for example
+  `X-Forwarded-For`, `X-Real-IP`, `Forwarded`); empty by default. Another lists the trusted
+  proxies (addresses or CIDR blocks), by default the loopback addresses.
+- The headers are read **only when the peer is a trusted proxy**, since any client can send
+  them. The first listed header present in the request is used; the others are ignored.
+- A header with several addresses (`X-Forwarded-For`, or the `for=` of each `Forwarded`
+  element, RFC 7239) is read from the right: the client is the rightmost address that is not a
+  trusted proxy (the leftmost ones are written by the client and may be forged). When every
+  address is trusted, the leftmost one is the client.
+- A value that is not an IP address (with or without a port) is not trusted: the peer is logged.
 
 ## 9. Compression
 
@@ -230,3 +276,79 @@ Responses are compressed with the content codings of RFC 9110 §8.4, chosen from
   where messages are large.
 - Request bodies are not compressed. A request with a `Content-Encoding` the endpoint does not
   document is refused with `415 Unsupported Media Type`.
+
+## 10. HTTPS and response headers
+
+### 10.1 HTTPS
+
+A program that serves HTTP itself (not only behind a reverse proxy) MUST be able to serve
+HTTPS as well, configured by its own settings:
+
+| Setting | Meaning | Default |
+|---------|---------|---------|
+| `web.https.enabled` | serve HTTPS too | `false` |
+| `web.https.port` | the HTTPS port, on the same address as plain HTTP | `8443` |
+| `web.https.redirect` | with HTTPS on, plain HTTP redirects to HTTPS | `true` |
+| `web.https.certificate` | PEM file: the server's certificate followed by the intermediate ones | `fullchain.pem` |
+| `web.https.private_key` | PEM file: its private key (PKCS #8, PKCS #1 or SEC1) | `privkey.pem` |
+
+- HTTPS is **off by default**: a program starts with no certificate. Plain HTTP keeps its own
+  listen address and port; HTTPS adds a second listener.
+- The file names are those of the common ACME clients, so a renewed certificate is a copy away.
+  Relative paths are from the working directory. Both files are read at start, before
+  listening: when they cannot be read, hold no certificate or key, or do not match, the program
+  does not start (no silent fallback to plain HTTP). A renewal takes a restart (or a reload, if
+  the program has one).
+- **Default ports**: `8080` for plain HTTP (the listen address `0.0.0.0:8080`) and `8443` for
+  HTTPS. A project MAY choose others when it needs to (for example several programs meant to
+  run on the same machine, whose defaults must not collide), and documents them. The HTTPS port
+  MUST differ from the HTTP one.
+- TLS 1.2 and 1.3 only. ALPN offers the HTTP versions the server speaks (`http/1.1` when
+  WebSocket endpoints upgrade from HTTP/1.1). A client's handshake has a bounded time (about
+  10 s); a slow handshake MUST NOT hold up other connections.
+- **Post-quantum key exchange.** TLS 1.3 MUST offer the hybrid group `X25519MLKEM768`
+  (ML-KEM-768, FIPS 203, together with X25519) and prefer it over the classical groups, which
+  stay for clients without it. This protects today's traffic against being recorded and
+  decrypted later by a quantum computer. TLS 1.2 has no post-quantum key exchange and is kept
+  only for old clients. Certificates stay classical (ECDSA or RSA) until clients accept
+  post-quantum signatures. The same applies when the program is the client of another HTTPS
+  service.
+- **Redirect**: with HTTPS on and `redirect` true, every plain HTTP request is answered with
+  `307 Temporary Redirect` (it keeps the method and the body) to the same URL over HTTPS: the
+  request's host (from `Host`, without its port), the HTTPS port (left out when it is 443),
+  the same path and query. A request without a usable `Host` gets `400`. The check endpoints
+  (§4.1) are **not** redirected: probes keep working on plain HTTP. With `redirect` false, both
+  serve the same routes.
+- **Check endpoints on both**: with HTTPS on, `/health` (and any other check endpoint) answers
+  over plain HTTP **and** over HTTPS, with or without the redirect, unless the project requires
+  otherwise and documents it.
+- Redirects are logged in the access log (§8) like any other answer.
+- Front ends build their WebSocket and API URLs from the page's own origin, so `wss://` follows
+  `https://` without a setting.
+
+### 10.2 Response headers
+
+A program that serves HTTP MUST have a `[web.headers]` section: headers added to every answer,
+over HTTP and HTTPS (redirects, errors and check endpoints included). It is **empty by
+default**.
+
+```toml
+[web.headers]
+"Strict-Transport-Security" = "max-age=31536000"
+"X-Frame-Options" = "DENY"
+```
+
+- Names MUST be valid header names, each given once (compared without case); values valid header
+  values. An invalid section stops the program at start, with the setting named.
+- A header the answer already has is **kept**: the configured value is only a default for the
+  answers without it (the server's `Content-Type`, `Cache-Control`, `Vary`... are never
+  replaced).
+- Headers that frame the answer are refused: `Connection`, `Content-Encoding`,
+  `Content-Length`, `Content-Type`, `Keep-Alive`, `Location`, `TE`, `Trailer`,
+  `Transfer-Encoding`, `Upgrade`.
+- On the command line the section is a repeatable `--web-header "Name: value"`; in the
+  environment, one `Name: value` per line. Either replaces the file's whole section (the
+  layering of [`rust.md`](rust.md) §3).
+- Security headers (`Strict-Transport-Security`, `Content-Security-Policy`, ...) are set here
+  by whoever deploys the program, not hard-coded: HSTS in particular only makes sense once
+  HTTPS is in place for good.

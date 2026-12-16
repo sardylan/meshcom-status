@@ -102,8 +102,14 @@ Policy and the FHS:
 - **Files**: the binary in `/usr/bin/<program>`, the configuration in `/etc/<program>/`, the
   systemd unit in `/usr/lib/systemd/system/<program>.service`, documentation in
   `/usr/share/doc/<program>/` (README compressed, machine-readable `copyright` pointing to
-  `/usr/share/common-licenses/`, `changelog.Debian.gz`). Data, if any, in `/var/lib/<program>/`;
-  logs go to the journal.
+  `/usr/share/common-licenses/`, `changelog.Debian.gz`). Data, if any, in `/var/lib/<program>/`.
+- **Logs** go to `/var/log/<package>/<program>.log` at `warn` level, with standard output off
+  (the package's defaults in [`rust.md`](rust.md) §3.6.2). The unit creates the folder, owned by
+  the program's user (`LogsDirectory=`), and the package installs a `logrotate` entry in
+  `/etc/logrotate.d/<package>` (a conffile): daily, **30 days** kept, compressed (`delaycompress`),
+  `copytruncate` since the program keeps the file open, `missingok`, `notifempty`, and `su` to the
+  program's user. Errors that stop the program before logging starts still reach the journal
+  through standard error.
 - **Configuration** files under `/etc` are **conffiles**: an upgrade never overwrites local
   changes, `remove` keeps them, `purge` deletes them. A file that may hold credentials is
   `root:<program> 0640`, set by `postinst` unless the administrator overrode it with

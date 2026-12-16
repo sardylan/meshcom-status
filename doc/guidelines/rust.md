@@ -376,25 +376,91 @@ Both follow these rules:
   lines with `tracing-subscriber`. Do not write log lines with `println!` / `eprintln!` or the
   `log` crate. The only direct writes are the program's own output (for example the result of a
   configuration check) and the final error printed by `main()` (§2).
-- The level is an ordinary setting (§3): `--log-level`, the environment variable
-  `<PROGRAM>_LOG_LEVEL` (§3.2, for example `MYAPP_LOG_LEVEL`) and the `level` key of the `[log]`
-  table, default `info`.
-- Accepted values are the canonical level names only: `off`, `error`, `warning`, `info`, `debug`,
-  `trace`, in any letter case (`WARNING`, `Info`). Other spellings (`warn`, numbers, filter
-  directives) are refused as an invalid value of the setting. A level shows its own messages and
-  every more severe one; `off` shows nothing.
-- The level applies to every log line of the program and of its libraries. `RUST_LOG` and other
-  logging variables are not read, so the level has one place to be set and §3 stays the only
+
+#### 3.6.1 Outputs and their settings
+
+The application log goes to up to three outputs, each one enabled and filtered on its own; a
+program that serves HTTP also has an access log ([`http.md`](http.md) §8). Their settings are
+ordinary settings (§3), in the tables `[log.stdout]`, `[log.file]`, `[log.syslog]` and
+`[log.access]` of the file, with the matching environment variables (`MYAPP_LOG_STDOUT_ENABLED`,
+`MYAPP_LOG_FILE_LEVEL`, ...) and options (`--log-stdout-enabled`, `--log-file-level`, ...):
+
+| Table          | Key           | Value                                                                  |
+|----------------|---------------|------------------------------------------------------------------------|
+| `[log.stdout]` | `enabled`     | boolean                                                                |
+|                | `level`       | level keyword                                                          |
+| `[log.file]`   | `enabled`     | boolean                                                                |
+|                | `level`       | level keyword                                                          |
+|                | `filename`    | path of the file, relative (to the working directory) or absolute      |
+| `[log.syslog]` | `enabled`     | boolean                                                                |
+|                | `level`       | level keyword                                                          |
+|                | `destination` | IP address or host name of the syslog server                           |
+|                | `port`        | port of the syslog server, default `514`                               |
+|                | `protocol`    | `udp` (RFC 5426) or `tcp` (RFC 6587, octet counting), default `udp`    |
+|                | `facility`    | `kern`, `user`, `mail`, `daemon`, `auth`, `syslog`, `lpr`, `news`, `uucp`, `cron`, `authpriv`, `ftp`, `local0` to `local7`; default `daemon` |
+| `[log.access]` | `enabled`     | boolean: the access log to its file; when false, to standard output    |
+|                | `level`       | level keyword: `info` all requests but the check endpoints, `debug` all |
+|                | `filename`    | path of the file, by default `<program>-access.log` in the folder of `[log.file]`'s |
+|                | `real_ip_headers` | headers that carry the client's address behind a proxy, first found used; default empty |
+|                | `trusted_proxies` | addresses or CIDR blocks whose headers are believed; default `127.0.0.1/32`, `::1/128` |
+
+- **Level keywords** are `off`, `error`, `warn`, `info`, `debug` and `trace`, in any letter case
+  (`WARN`, `Info`). Other spellings (`warning`, numbers, filter directives) are refused as an
+  invalid value of the setting. A level shows its own messages and every more severe one; `off`
+  shows nothing, like `enabled = false`.
+- A level applies to every log line of the program and of its libraries. `RUST_LOG` and other
+  logging variables are not read, so the levels have one place to be set and §3 stays the only
   order of precedence.
-- Start logging once the configuration is resolved, since the level is part of it. Messages
+- **Standard output** gets colours only when it is a terminal.
+- **The file** is opened in append mode and created when missing, with its folder. It is never
+  rotated by the program: an outside tool does it (`logrotate` with `copytruncate` in the Debian
+  package, see [`cicd.md`](cicd.md) §5.3). A file that cannot be opened stops the program at
+  start-up.
+- **Syslog** messages follow RFC 5424: the priority from the facility and the line's level
+  (`error` → 3, `warn` → 4, `info` → 6, `debug` and `trace` → 7), the timestamp, the host name,
+  the program's name and its process ID, then the line. A server that cannot be reached loses the
+  lines meanwhile and never stops or slows the program; TCP tries to connect again at most every
+  few seconds.
+- **The access log** is written in its own format ([`http.md`](http.md) §8), to its own file
+  (opened and rotated like the log file) or, when disabled, to standard output. Its lines never go
+  to the other outputs, and the other outputs' lines never go to it.
+
+#### 3.6.2 Defaults
+
+The defaults depend on how the program is installed:
+
+| Output | Single binary                        | Debian package                                  | Container                |
+|--------|--------------------------------------|-------------------------------------------------|--------------------------|
+| stdout | enabled, `info`                      | disabled                                        | enabled, `warn`          |
+| file   | enabled, `info`, `<program>.log`     | enabled, `warn`, `/var/log/<package>/<program>.log` | disabled             |
+| syslog | disabled                             | disabled                                        | disabled                 |
+| access | enabled, `info`, `<program>-access.log` | enabled, `info`, `/var/log/<package>/<program>-access.log` | disabled (standard output) |
+
+- The single binary's values are the built-in defaults. The Debian package's are built in by its
+  build profile (the same switch that selects its system paths) and written in its configuration
+  file. The container's are set by the image with environment variables (`ENV`), so that a
+  mounted configuration file still applies and the logs stay out of the container's file system
+  ([`containers.md`](containers.md)).
+- A disabled output's other values keep their defaults (level `info`, syslog to `localhost`), so
+  enabling it is enough to use it.
+
+#### 3.6.3 Lines
+
+These rules are for the application log; the access log follows [`http.md`](http.md) §8.
+
+- Start logging once the configuration is resolved, since the outputs are part of it. Messages
   produced before that (for example "no configuration file") are returned to the caller and logged
   just after the start. An error that stops the program before logging starts is printed by
   `main()`.
+- **`START` and `STOP`.** The first line the program logs is `START <program> <version>` and the
+  last one, whatever ends it (a signal, the end of its work, an error), is
+  `STOP <program> <version>`, both at `info` level under the target `lifecycle`. Every output
+  that is enabled with a level other than `off` writes them, even when its level is above `info`
+  (a file at `warn` still shows when the program started and stopped).
 - **Every line starts with a timestamp**: the time the event was logged, in **UTC**, RFC 3339 with
   **microseconds** (exactly six fraction digits) and a `Z` suffix, for example
   `2026-11-13T10:15:03.123456Z`. The format never depends on the host's time zone or locale, and
-  is the same when the output goes to a terminal, a file or a log collector that adds its own
-  time.
+  is the same on standard output and in the file. Syslog carries it in the message's header.
 - Areas whose lines one may want to tell apart (an access log, the output of a child process) log
   under their own `target:`, documented with the program's logs.
 
@@ -509,7 +575,9 @@ Some areas MUST use a given crate, so that every project solves them the same wa
 | Serialization and deserialization | `serde` (§9.4)                                |
 | Async runtime                     | `tokio` (§9.2)                                |
 | HTTP server, routing, WebSocket   | `axum` (§9.1)                                 |
+| HTTP client                       | `reqwest` (§9.1)                              |
 | HTTP middleware                   | `tower` / `tower-http`, as used by `axum`     |
+| TLS on the server side            | `tokio-rustls` + `rustls`, `aws-lc-rs` provider (§9.1) |
 | Relational database               | `sqlx`, with migrations (§9.3)                |
 | Embedded web front end            | `rust-embed`, built by `build.rs` (§9.5)      |
 
@@ -528,6 +596,51 @@ WebSocket endpoints) MUST be built with `axum`, on the `tokio` runtime that `pro
   instead of building error responses inside each handler.
 - The API itself (paths, payloads, status codes, authentication) follows
   [`http.md`](http.md).
+
+HTTPS ([`http.md`](http.md) §10) is served by `axum` too, through `tokio-rustls`
+(`default-features = false`, features `aws_lc_rs` and `tls12`), never OpenSSL:
+
+- **Crypto provider: `aws-lc-rs`**, the only `rustls` provider with the post-quantum hybrid key
+  exchange `X25519MLKEM768` (ML-KEM-768, FIPS 203, combined with X25519), first in its default
+  key exchange groups. The `ring` provider has no ML-KEM and MUST NOT be used; neither may
+  `custom-provider` or a list of key exchange groups that leaves `X25519MLKEM768` out or moves it
+  down. The classical groups stay as a fallback for clients without it.
+- Build the configuration with the provider named, not the process-wide default:
+  `rustls::ServerConfig::builder_with_provider(Arc::new(rustls::crypto::aws_lc_rs::default_provider()))`
+  then `.with_safe_default_protocol_versions()`. A program whose dependency tree pulls `ring` into
+  `rustls` as well still gets `aws-lc-rs` this way, instead of a panic or an implicit choice.
+- Read the PEM files with `rustls::pki_types::pem::PemObject` (`CertificateDer::pem_file_iter`,
+  `PrivateKeyDer::from_pem_file`), build one `rustls::ServerConfig` at start and set the ALPN
+  protocols the server speaks.
+- Post-quantum protection covers the key exchange (what an attacker could record now and decrypt
+  later); certificates and their signatures stay classical (ECDSA or RSA) until clients accept
+  post-quantum ones.
+- `aws-lc-rs` builds C and assembly code: the build environment (the `dev` and build stages of
+  [`containers.md`](containers.md), the CI runners) needs a C compiler, and CMake or NASM where
+  `aws-lc-sys` asks for them on that platform. The release image needs nothing more, since it is
+  linked statically into the binary.
+- Serve with `axum::serve` on a listener that implements `axum::serve::Listener`: it accepts TCP
+  connections and runs each TLS handshake in a task of its own with a timeout, so a slow client
+  never blocks `accept`. Both servers (HTTP and HTTPS) take the same graceful shutdown (§2.1).
+- The redirect and the configured headers are `axum` middleware (`middleware::from_fn`) on the
+  router, applied once per server.
+
+On the client side (calling other HTTP services, downloading files), requests MUST be made with
+`reqwest`, in its async form, on the same `tokio` runtime. Other clients (`ureq`, `surf`,
+`isahc`, ...), the `reqwest::blocking` API and hand-written clients on raw `hyper` MUST NOT be
+used.
+
+- Build one `reqwest::Client` per program (or per remote service) and share it: it keeps the
+  connection pool. Do not build a client per request.
+- Give every client a connect timeout and a total timeout, so a remote that does not answer never
+  blocks a task forever.
+- Use TLS through `rustls` with the `aws-lc-rs` provider (`default-features = false` and the
+  `rustls` feature, which selects it), not the system's OpenSSL, so the binary has no run-time
+  dependency on it and offers `X25519MLKEM768` to the servers it calls, as on the server side.
+  Features that select the `ring` provider are not used.
+- A status code that is not a success is an error of the crate (§1), with the URL and the code;
+  check it (`error_for_status` or an explicit match) before reading the body.
+- Never put credentials in a URL that may be logged; send them in headers ([`http.md`](http.md)).
 
 ### 9.2 Async runtime
 

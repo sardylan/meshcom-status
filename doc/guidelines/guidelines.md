@@ -21,7 +21,7 @@ are copied as they are from one project to another.
 |----------------------------------|-------------------------------------------------|
 | [`guidelines.md`](guidelines.md) | this file: rules for this folder                |
 | [`rust.md`](rust.md)             | Rust implementation rules                       |
-| [`http.md`](http.md)             | HTTP API rules (JSON, REST, paths, JWT, errors, compression) |
+| [`http.md`](http.md)             | HTTP API rules (JSON, REST, paths, JWT, errors, compression, HTTPS, response headers) |
 | [`frontend.md`](frontend.md)     | Web pages: data on the backend, WebSocket, item selectors, version, display settings, React/Vite/TypeScript, npm, NVM, MapLibre maps |
 | [`persistence.md`](persistence.md) | Storage choice: PostgreSQL, MongoDB, Redis      |
 | [`containers.md`](containers.md) | Container images: all in `docker/`; `base`/`dev`/`prod` targets, Debian slim base, nothing from development in the release image; Docker Compose: one `compose.yml` holding as much as possible, `env.example`, `.env` not committed, bind volumes under `./volumes/` |

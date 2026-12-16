@@ -99,7 +99,9 @@ the program runs. Nothing else.
 - Configuration comes from environment variables and optional mounted files (see
   [`rust.md`](rust.md) §3); the image sets sensible defaults (`ENV`) such as a listen address on
   all interfaces and a configuration file path under `/etc/myapp/`.
-- Logs go to standard output and standard error, never to files inside the container.
+- Logs go to standard output and standard error, never to files inside the container: the image
+  sets the defaults of [`rust.md`](rust.md) §3.6.2 with `ENV` (standard output at `warn`, the
+  file off).
 - Network ports the program listens on are declared with `EXPOSE`.
 - Data that must survive the container lives in external services or mounted volumes, never in
   the container's own file system.

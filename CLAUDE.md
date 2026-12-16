@@ -98,12 +98,17 @@ Read the relevant documents before writing or reviewing code. They are binding.
   `doc/guidelines/` folder.
 - [`doc/guidelines/rust.md`](doc/guidelines/rust.md) — Rust implementation rules: errors, entry
   point, graceful shutdown on `SIGTERM`/`SIGINT`, configuration (CLI / env / TOML, `--config-save`,
-  `--config-dump`), logging, modules, functional style, side effects, tests, toolchain, standard
-  crates (`axum` for HTTP, `tokio`, `sqlx` with migrations and `--db-migrate`, `serde`, embedded
-  front end built by `build.rs` with `rust-embed`).
+  `--config-dump`), logging (stdout / file / syslog / access outputs with per-install defaults,
+  `START`/`STOP` lines), modules, functional style, side effects, tests, toolchain, standard
+  crates (`axum` for HTTP, `tokio-rustls` with `aws-lc-rs` for HTTPS, `reqwest` as HTTP client,
+  `tokio`, `sqlx` with migrations and `--db-migrate`, `serde`, embedded front end built by
+  `build.rs` with `rust-embed`).
 - [`doc/guidelines/http.md`](doc/guidelines/http.md) — HTTP API rules: JSON payloads (WebSocket
   too), statelessness, REST, `/health`, `/api/{public,private}/vN` layout, JWT authentication,
-  error format, compression (`br`/`zstd`/`gzip` negotiation, static files at maximum level, once).
+  error format, access log (Combined Log Format, real client address behind trusted proxies),
+  compression (`br`/`zstd`/`gzip` negotiation, static files at maximum level, once), optional
+  HTTPS with redirect and post-quantum key exchange (`X25519MLKEM768`), configurable response
+  headers (`[web.headers]`).
 - [`doc/guidelines/frontend.md`](doc/guidelines/frontend.md) — web pages: data kept on the
   backend, WebSocket for live data with a connection indicator, "how many items" selector with a
   default, visible app version, display settings in local storage; React + Vite + TypeScript for
@@ -121,7 +126,8 @@ Read the relevant documents before writing or reviewing code. They are binding.
   publication only on `v*` tags, Semantic Versioning (one version for every component, immutable
   tags), native builds per platform (archives for Linux/Windows/macOS, `.deb` for amd64/arm64,
   multi-architecture image), Debian packaging rules (FHS, conffiles, system user, hardened systemd
-  unit, lintian), all-or-nothing publication, least-privilege pipelines.
+  unit, logs in `/var/log/<package>/` with `logrotate`, lintian), all-or-nothing publication,
+  least-privilege pipelines.
 - [`doc/meshcom-interfaces.md`](doc/meshcom-interfaces.md) — what a MeshCom node exposes
   (KISS/TCP on 8001, HTTP JSON endpoints on 80, ext-udp JSON on UDP 1799, net console debug stream on TCP 2323), their limits,
   quirks and security findings.
