@@ -290,7 +290,7 @@ docker buildx build -f docker/Dockerfile --target artifact --output type=local,d
 Each release has a `.deb` for `amd64` and `arm64` (Debian 13 or newer, Ubuntu 22.04 or newer):
 
 ```bash
-sudo apt install ./meshcom-status_1.1.0-1_amd64.deb
+sudo apt install ./meshcom-status_1.2.0-1_amd64.deb
 ```
 
 | Path                                             | Content                                         |
@@ -338,7 +338,7 @@ Windows ones are built with the same pinned Rust. The default `meshcom-status.to
 `packaging/meshcom-status.toml`, which a test keeps equal to `--config-dump` with the defaults.
 
 Every release file and the image come with a signed build provenance attestation (GitHub
-artifact attestations, signed through Sigstore, for releases after 1.1.0), which proves that this
+artifact attestations, signed through Sigstore, from version 1.2.0 on), which proves that this
 repository's pipeline built them from the tagged commit:
 
 ```bash
