@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { DEFAULT_CONFIG, pageConfig } from './config';
-import { ago, snrColor, SNR_COLORS } from './format';
+import { ago, qrzUrl, snrColor, SNR_COLORS } from './format';
 import { along, bearing, geodesic, wheelPixels, wheelStep, type LonLat } from './geo';
 import { basePaint } from '../components/MapPane';
 import { DEFAULT_AUTO_ZOOM, DEFAULT_OVERLAYS, parseSettings } from './settings';
@@ -38,6 +38,21 @@ describe('geo', () => {
 });
 
 describe('format', () => {
+  it('links callsigns to QRZ.com without the SSID', () => {
+    expect(qrzUrl('QX0ABC-11')).toBe('https://www.qrz.com/db/QX0ABC');
+    expect(qrzUrl('qx0abc')).toBe('https://www.qrz.com/db/QX0ABC');
+    expect(qrzUrl('QA1Z-7')).toBe('https://www.qrz.com/db/QA1Z');
+  });
+
+  it('does not link groups, broadcasts or junk', () => {
+    expect(qrzUrl('all')).toBeNull();
+    expect(qrzUrl('*')).toBeNull();
+    expect(qrzUrl('12351')).toBeNull();
+    expect(qrzUrl('')).toBeNull();
+    expect(qrzUrl('?')).toBeNull();
+    expect(qrzUrl('QX0ABC/P')).toBeNull();
+  });
+
   it('describes ages', () => {
     const now = Date.parse('2026-11-18T12:00:00Z');
     expect(ago('2026-11-18T11:59:30Z', now)).toBe('30 s ago');

@@ -5,6 +5,7 @@ import { useLive } from '../lib/live';
 import { pathsThrough } from '../lib/mapdata';
 import type { FrameView, KindsView, NodeView, PathView } from '../lib/types';
 import type { Selection } from './MapView';
+import { Call, CallList } from './Call';
 
 function role(i: number, calls: string[], nodes: Record<string, NodeView>): string {
   if (i === 0) return 'origin';
@@ -34,10 +35,14 @@ function Kinds({ kinds }: { kinds: KindsView }) {
   );
 }
 
-export function frameTitle(f: FrameView): string {
-  if (f.kind !== 'message') return f.origin;
-  const dest = f.dest === '' || f.dest === '*' ? 'all' : f.dest;
-  return `${f.origin} → ${dest}`;
+export function FrameTitle({ f }: { f: FrameView }) {
+  if (f.kind !== 'message') return <Call call={f.origin} />;
+  const dest = f.dest === '' || f.dest === '*' || f.dest == null ? 'all' : f.dest;
+  return (
+    <>
+      <Call call={f.origin} /> → <Call call={dest} />
+    </>
+  );
 }
 
 export function frameSummary(f: FrameView): string {
@@ -80,7 +85,9 @@ export function PathBanner({ path, selection, onClose, onSelectPath, onFocusNode
           ×
         </button>
       </header>
-      <div className="route">{calls.join(' → ')}</div>
+      <div className="route">
+        <CallList calls={calls} sep=" → " />
+      </div>
       <div className="meta">
         seen {path.count}× · last {ago(path.last_seen)}
         {path.first_seen ? ` · first ${ago(path.first_seen)}` : ''}
@@ -89,7 +96,7 @@ export function PathBanner({ path, selection, onClose, onSelectPath, onFocusNode
       {f && (
         <div className="frame-ref">
           <span className={`badge k-${f.kind}`}>{KIND_LABEL[f.kind]}</span>
-          {frameTitle(f)} · {clock(f.received_at)}
+          <FrameTitle f={f} /> · {clock(f.received_at)}
           <br />
           {frameSummary(f)}
         </div>
@@ -105,14 +112,14 @@ export function PathBanner({ path, selection, onClose, onSelectPath, onFocusNode
               <li className={`node${node?.own ? ' own' : ''}`} onClick={() => onFocusNode(call)}>
                 <span className="num">{i + 1}</span>
                 <span className="call">
-                  {call}
+                  <Call call={call} />
                   <span className="role">{role(i, calls, live.nodes)}</span>
                 </span>
                 <span className="info">{nodeInfo(node)}</span>
               </li>
               {i < calls.length - 1 && (
                 <li className={`hop${measured ? '' : ' unmeasured'}`} style={{ borderLeftColor: snrColor(hop?.snr) }}>
-                  ↓ {calls[i + 1]} heard {call}: {signalText(hop?.rssi, hop?.snr)}
+                  ↓ <Call call={calls[i + 1] as string} /> heard <Call call={call} />: {signalText(hop?.rssi, hop?.snr)}
                   {measured ? ` (${ago(hop?.signal_seen)})` : ''}
                 </li>
               )}
@@ -123,14 +130,16 @@ export function PathBanner({ path, selection, onClose, onSelectPath, onFocusNode
       {seg && alternatives.length > 1 && (
         <>
           <h3>
-            All {alternatives.length} paths through {seg.from} → {seg.to}
+            All {alternatives.length} paths through <Call call={seg.from} /> → <Call call={seg.to} />
           </h3>
           <ul className="alts">
             {alternatives.map((a) => {
               const key = pathKey(a.calls);
               return (
                 <li key={key} className={key === selection.key ? 'current' : ''} onClick={() => onSelectPath(key)}>
-                  <span className="route-text">{a.calls.join(' → ')}</span> <span className="meta">· {a.count}× · {ago(a.last_seen)}</span>
+                  <span className="route-text">
+                    <CallList calls={a.calls} sep=" → " />
+                  </span> <span className="meta">· {a.count}× · {ago(a.last_seen)}</span>
                 </li>
               );
             })}

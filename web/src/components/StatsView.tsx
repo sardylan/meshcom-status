@@ -17,6 +17,7 @@ import {
   type StatsRange,
 } from '../lib/stats';
 import { KINDS, type Kind } from '../lib/types';
+import { Call } from './Call';
 import { BarList, Columns, type Column, type Series } from './charts';
 
 const REFRESH_MS = 30_000;
@@ -110,13 +111,13 @@ function Charts({ s }: { s: StatsBody }) {
           {snr.length ? <Columns columns={snr} series={[{ name: 'receptions', color: 'var(--path)' }]} unit="receptions" maxLabels={10} /> : <p className="muted">No measured receptions.</p>}
         </Card>
         <Card title="Busiest stations" subtitle="Frames originated.">
-          <BarList items={s.top_origins.map((r) => ({ key: r.name, name: r.name, value: r.count, note: percent(r.count, t.frames) }))} />
+          <BarList items={s.top_origins.map((r) => ({ key: r.name, name: <Call call={r.name} />, value: r.count, note: percent(r.count, t.frames) }))} />
         </Card>
         <Card title="Busiest relays" subtitle="Frames forwarded.">
-          <BarList items={s.top_relays.map((r) => ({ key: r.name, name: r.name, value: r.count, note: percent(r.count, t.frames) }))} />
+          <BarList items={s.top_relays.map((r) => ({ key: r.name, name: <Call call={r.name} />, value: r.count, note: percent(r.count, t.frames) }))} />
         </Card>
         <Card title="Chat" subtitle="Messages by addressee: all, a group, or a callsign.">
-          <BarList items={s.chat.map((r) => ({ key: r.name, name: r.name, value: r.count, color: 'var(--k-message)' }))} empty="No chat messages in this range." />
+          <BarList items={s.chat.map((r) => ({ key: r.name, name: <Call call={r.name} />, value: r.count, color: 'var(--k-message)' }))} empty="No chat messages in this range." />
         </Card>
       </div>
     </>

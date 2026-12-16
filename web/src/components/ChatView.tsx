@@ -4,6 +4,7 @@ import { api } from '../lib/config';
 import { ago, clock } from '../lib/format';
 import { useLive } from '../lib/live';
 import { saveSettings, settings } from '../lib/settings';
+import { Call, CallList } from './Call';
 import type { ChatMessageView, ChatPage, ChatReceptionView, ChatTab, ChatTargetView } from '../lib/types';
 
 const PAGE = 20;
@@ -33,7 +34,15 @@ function Via({ r }: { r: ChatReceptionView }) {
   const signal = r.snr === null ? 'signal not measured' : `${r.rssi} dBm / SNR ${r.snr} dB`;
   return (
     <li>
-      <span className="route">{r.relays.length ? `via ${r.relays.join(' → ')}` : 'direct'}</span> · {signal} · {clock(r.received_at)}
+      <span className="route">
+        {r.relays.length ? (
+          <>
+            via <CallList calls={r.relays} sep=" → " />
+          </>
+        ) : (
+          'direct'
+        )}
+      </span> · {signal} · {clock(r.received_at)}
     </li>
   );
 }
@@ -43,8 +52,14 @@ function Message({ m, showDest, now }: { m: ChatMessageView; showDest: boolean; 
   return (
     <li className={`msg${m.own ? ' own' : ''}`}>
       <div className="meta">
-        <span className="from">{m.origin}</span>
-        {showDest && <span>→ {dest}</span>}
+        <span className="from">
+          <Call call={m.origin} />
+        </span>
+        {showDest && (
+          <span>
+            → <Call call={dest} />
+          </span>
+        )}
         <span>
           {clock(m.received_at)}
           {m.receptions.length > 1 ? ` · received ${m.receptions.length}×` : ''}

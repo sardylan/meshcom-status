@@ -35,3 +35,9 @@ export const KIND_LABEL: Record<string, string> = { message: 'MSG', position: 'P
 
 export const pathKey = (calls: string[]): string => calls.join('>');
 export const linkKey = (from: string, to: string): string => `${from}\u0000${to}`;
+
+export function qrzUrl(call: string): string | null {
+  const base = call.trim().toUpperCase().split('-')[0] ?? '';
+  if (!/^[A-Z0-9]{3,8}$/.test(base) || !/[0-9]/.test(base) || !/[A-Z]/.test(base)) return null;
+  return `https://www.qrz.com/db/${base}`;
+}

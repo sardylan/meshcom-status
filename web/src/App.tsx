@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 
+import { Call } from './components/Call';
 import { ChatView } from './components/ChatView';
 import { MapView } from './components/MapView';
 import { StatsView } from './components/StatsView';
@@ -42,7 +43,7 @@ function Shell() {
           <span className="app-name">MeshCom Status</span>
           {own && (
             <span className="own-call" title="Callsign of the station this server listens to">
-              {own}
+              <Call call={own} />
             </span>
           )}
         </h1>

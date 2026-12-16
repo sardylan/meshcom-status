@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import MapGL, {
   AttributionControl,
   Layer,
@@ -22,6 +22,7 @@ import type { NodeView, PathView } from '../lib/types';
 import { AutoZoomControl } from './AutoZoomControl';
 import { LayerSwitcher } from './LayerSwitcher';
 import type { Focus, Selection } from './MapView';
+import { Call, CallList } from './Call';
 
 const PATH_COLOR = '#2563eb';
 const HOVER_COLOR = '#06b6d4';
@@ -135,19 +136,19 @@ function NodePopup({ node }: { node: NodeView }) {
   const hears = links.filter((l) => l.to === node.call).map((l) => l.from);
   const heardBy = links.filter((l) => l.from === node.call).map((l) => l.to);
   const p = node.position;
-  const rows: [string, string][] = [
+  const rows: [string, ReactNode][] = [
     ['Position', p ? `${p.lat.toFixed(5)}, ${p.lon.toFixed(5)}${p.alt_m != null ? `, ${p.alt_m} m` : ''}` : 'unknown'],
     ['Hardware', node.hw != null ? String(node.hw) : '—'],
     ['Firmware', node.firmware ?? '—'],
     ['Frames sent', String(node.frames)],
     ['Last seen', ago(node.last_seen)],
-    ['Hears', hears.join(', ') || '—'],
-    ['Heard by', heardBy.join(', ') || '—'],
+    ['Hears', hears.length ? <CallList calls={hears} sep=", " /> : '—'],
+    ['Heard by', heardBy.length ? <CallList calls={heardBy} sep=", " /> : '—'],
   ];
   return (
     <div className="popup">
       <h3>
-        {node.call}
+        <Call call={node.call} />
         {node.own ? ' (this node)' : ''}
       </h3>
       <table>

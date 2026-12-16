@@ -5,7 +5,8 @@ import { ago, clock, KIND_LABEL, signalText, SNR_COLORS } from '../lib/format';
 import { useLive } from '../lib/live';
 import { saveSettings, settings, type PanelTab } from '../lib/settings';
 import { KINDS, type FrameView, type Kind } from '../lib/types';
-import { frameSummary, frameTitle } from './PathBanner';
+import { CallList, Call } from './Call';
+import { FrameTitle, frameSummary } from './PathBanner';
 
 function Filters() {
   const { view, setView } = useLive();
@@ -47,13 +48,21 @@ function Filters() {
 }
 
 function FrameRow({ f, selected, fresh, onClick }: { f: FrameView; selected: boolean; fresh: boolean; onClick: () => void }) {
-  const via = f.relays.length ? `via ${f.relays.join(', ')}` : 'direct';
-  const hops = (f.hops ?? []).map((h, i) => `${f.path[i] ?? '?'} → ${f.path[i + 1] ?? '?'}: ${h.rssi} dBm, SNR ${h.snr} dB`);
+  const via = f.relays.length ? (
+    <>
+      via <CallList calls={f.relays} sep=", " />
+    </>
+  ) : (
+    'direct'
+  );
+  const hops = (f.hops ?? []).map((h, i) => ({ from: f.path[i] ?? '?', to: f.path[i + 1] ?? '?', text: `${h.rssi} dBm, SNR ${h.snr} dB` }));
   return (
     <li className={`${selected ? 'selected' : ''}${fresh ? ' fresh' : ''}`} onClick={onClick}>
       <div className="head">
         <span className={`badge k-${f.kind}`}>{KIND_LABEL[f.kind]}</span>
-        <span className="who">{frameTitle(f)}</span>
+        <span className="who">
+          <FrameTitle f={f} />
+        </span>
         {f.copy > 1 && <span className="copy">copy {f.copy}</span>}
         <span className="time">{clock(f.received_at)}</span>
       </div>
@@ -63,7 +72,7 @@ function FrameRow({ f, selected, fresh, onClick }: { f: FrameView; selected: boo
       </div>
       {selected && (
         <div className="detail">
-          path: {f.path.join(' → ')}
+          path: <CallList calls={f.path} sep=" → " />
           <br />
           {f.msg_id ? `msg id ${f.msg_id} · ` : ''}from {f.source}
           <br />
@@ -73,8 +82,10 @@ function FrameRow({ f, selected, fresh, onClick }: { f: FrameView; selected: boo
               <br />
               hop signals:
               <ul className="hops">
-                {hops.map((h) => (
-                  <li key={h}>{h}</li>
+                {hops.map((h, i) => (
+                  <li key={i}>
+                    <Call call={h.from} /> → <Call call={h.to} />: {h.text}
+                  </li>
                 ))}
               </ul>
             </>
@@ -213,7 +224,9 @@ export function Panel({ selectedFrameId, onSelectFrame, onFocusNode }: Props) {
               const heardBy = live.links.filter((l) => l.from === n.call).length;
               return (
                 <li key={n.call} className={`${n.own ? 'own' : ''} ${n.position ? '' : 'nopos'}`} onClick={() => onFocusNode(n.call)}>
-                  <span className="call">{n.call}</span>
+                  <span className="call">
+                    <Call call={n.call} />
+                  </span>
                   <span className="ago">{ago(n.last_seen)}</span>
                   <span className="meta">
                     hears {hears} · heard by {heardBy}

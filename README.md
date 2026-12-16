@@ -16,6 +16,9 @@ The page has three views, switched from the top bar: **Map**, **Chat** and **Sta
 also shows the node's callsign and the WebSocket state; the footer, shared by every view, shows the
 server version and a link to this repository.
 
+Every callsign on the page links to its [QRZ.com](https://www.qrz.com/) page, opened in a new tab,
+without the SSID (`QX0ABC-11` opens `qrz.com/db/QX0ABC`). Groups and "all" are not links.
+
 ## Screenshots
 
 The screenshots show demo data: real traffic patterns, with fictitious callsigns, messages and

@@ -546,3 +546,5 @@ h2 { font-size: 12px; margin: 16px 0 6px; color: var(--muted); text-transform: u
 .bar-list .bar { display: block; height: 100%; min-width: 2px; border-radius: 0 4px 4px 0; }
 .bar-list .value { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .bar-list .note { color: var(--muted); font-size: 12px; }
+.call-link { color: inherit; text-decoration: none; }
+.call-link:hover, .call-link:focus-visible { text-decoration: underline; color: var(--path); }
