@@ -1,15 +1,67 @@
 # meshcom-status configuration file.
 # Written by --config-save / --config-dump: comments and layout are not kept on rewrite.
 
-[log]
-# Log level
+[log.stdout]
+# Write the log to standard output
+enabled = true
+# Level of the log on standard output
 level = "info"
+
+[log.file]
+# Write the log to a file
+enabled = true
+# Level of the log file
+level = "info"
+# Path of the log file
+filename = "meshcom-status.log"
+
+[log.syslog]
+# Send the log to a syslog server
+enabled = false
+# Level of the log sent to syslog
+level = "info"
+# Host name or IP address of the syslog server
+destination = "localhost"
+# Port of the syslog server
+port = 514
+# Protocol of the syslog server
+protocol = "udp"
+# Syslog facility
+facility = "daemon"
+
+[log.access]
+# Write the access log to its file
+enabled = true
+# Level of the access log
+level = "info"
+# Path of the access log file
+filename = "meshcom-status-access.log"
+# Headers that carry the client's address behind a reverse proxy
+real_ip_headers = []
+# Proxies whose client address headers are believed
+trusted_proxies = ["127.0.0.1/32", "::1/128"]
 
 [web]
 # Address and port the web server listens on
 listen_address = "0.0.0.0:8080"
 # Path prefix of every API endpoint
 api_prefix = "/api"
+
+[web.https]
+# Serve HTTPS too
+enabled = false
+# HTTPS port
+port = 8443
+# Redirect plain HTTP to HTTPS
+redirect = true
+# PEM file with the server certificate and the intermediate ones
+certificate = "fullchain.pem"
+# PEM file with the private key of the certificate
+private_key = "privkey.pem"
+
+[web.headers]
+# Header added to every answer, as "Name: value"
+
 # Base maps the page offers
 [[web.base_maps]]
 name = "OpenStreetMap"

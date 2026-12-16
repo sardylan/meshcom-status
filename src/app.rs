@@ -207,7 +207,7 @@ pub(crate) async fn run(config: Config) -> Result<()> {
         shutdown_signal().await;
         let _ = shutdown_tx.send(true);
     });
-    web::serve(&config.web, hub, shutdown_rx).await
+    web::serve(&config.web, &config.log.access, hub, shutdown_rx).await
 }
 
 pub(crate) async fn migrate(config: Config) -> Result<()> {

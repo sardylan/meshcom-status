@@ -96,6 +96,23 @@ pub(crate) fn rfc3339_secs(micros: u64) -> String {
     format!("{}Z", date_time(micros / 1_000_000))
 }
 
+const MONTHS: [&str; 12] = [
+    "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+];
+
+pub(crate) fn common_log_time(micros: u64) -> String {
+    let secs = micros / 1_000_000;
+    let rem = secs % 86_400;
+    let (y, mo, d) = civil_from_days((secs / 86_400) as i64);
+    let month = MONTHS[(mo as usize).saturating_sub(1) % 12];
+    format!(
+        "[{d:02}/{month}/{y:04}:{:02}:{:02}:{:02} +0000]",
+        rem / 3600,
+        rem % 3600 / 60,
+        rem % 60
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -112,6 +129,13 @@ mod tests {
         let micros = 1_794_564_903_123_456;
         assert_eq!(rfc3339_micros(micros), "2026-11-13T10:15:03.123456Z");
         assert_eq!(rfc3339_secs(micros), "2026-11-13T10:15:03Z");
+    }
+
+    #[test]
+    fn common_log_format_time() {
+        assert_eq!(common_log_time(1_794_564_903_123_456), "[13/Nov/2026:10:15:03 +0000]");
+        assert_eq!(common_log_time(0), "[01/Jan/1970:00:00:00 +0000]");
+        assert_eq!(common_log_time(1_709_251_199_000_000), "[29/Feb/2024:23:59:59 +0000]");
     }
 
     #[test]

@@ -32,15 +32,28 @@ fn main() -> ExitCode {
     }
 }
 
+const PROGRAM: &str = env!("CARGO_PKG_NAME");
+const VERSION: &str = env!("CARGO_PKG_VERSION");
+
 fn program() -> Result<()> {
     let Some(cli) = config::read_cli()? else {
         return Ok(());
     };
     let (config, notes) = config::resolve(&cli)?;
-    logging::start(config.log.level)?;
+    let guard = logging::start(&config.log)?;
+    tracing::info!(target: logging::LIFECYCLE, "START {PROGRAM} {VERSION}");
     notes.iter().for_each(|n| tracing::info!("{n}"));
+    let result = act(&cli, config);
+    if let Err(e) = &result {
+        tracing::error!("{e}");
+    }
+    tracing::info!(target: logging::LIFECYCLE, "STOP {PROGRAM} {VERSION}");
+    drop(guard);
+    result
+}
 
-    let action = config::action(&cli);
+fn act(cli: &config::CliInput, config: config::Config) -> Result<()> {
+    let action = config::action(cli);
     if matches!(action, Action::SaveThenRun | Action::DumpThenExit) {
         config::write_file(&config)?;
         tracing::info!("configuration written to {}", config.config_path.display());

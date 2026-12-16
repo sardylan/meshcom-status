@@ -1,8 +1,8 @@
 mod cli;
 mod file;
 mod render;
+mod values;
 
-use std::fmt;
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
@@ -10,11 +10,18 @@ use std::str::FromStr;
 use serde::{Deserialize, Serialize};
 
 pub(crate) use cli::{CliInput, read_cli};
+pub(crate) use values::{Facility, IpNet, LogLevel, SyslogProtocol, WebHeader};
 
 use crate::errors::{Error, Result};
 
 const DEFAULT_CONFIG_PATH: &str = "meshcom-status.toml";
+const PROGRAM: &str = env!("CARGO_PKG_NAME");
 const DEFAULT_LOG_LEVEL: LogLevel = LogLevel::Info;
+const DEFAULT_SYSLOG_DESTINATION: &str = "localhost";
+const DEFAULT_SYSLOG_PORT: u16 = 514;
+const DEFAULT_HTTPS_PORT: u16 = 8443;
+const DEFAULT_CERTIFICATE: &str = "fullchain.pem";
+const DEFAULT_PRIVATE_KEY: &str = "privkey.pem";
 const DEFAULT_API_PREFIX: &str = "/api";
 const DEFAULT_HTTP_PORT: u16 = 80;
 const DEFAULT_CONSOLE_ENABLED: bool = true;
@@ -96,85 +103,108 @@ impl Origin {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum LogLevel {
-    Off,
-    Error,
-    Warning,
-    Info,
-    Debug,
-    Trace,
-}
-
-impl FromStr for LogLevel {
-    type Err = Error;
-
-    fn from_str(s: &str) -> Result<Self> {
-        match s.to_ascii_lowercase().as_str() {
-            "off" => Ok(LogLevel::Off),
-            "error" => Ok(LogLevel::Error),
-            "warning" => Ok(LogLevel::Warning),
-            "info" => Ok(LogLevel::Info),
-            "debug" => Ok(LogLevel::Debug),
-            "trace" => Ok(LogLevel::Trace),
-            _ => Err(Error::Invalid {
-                what: "log level",
-                input: s.to_owned(),
-                reason: "expected off, error, warning, info, debug or trace".into(),
-            }),
+macro_rules! partial {
+    ($($field:ident: $ty:ty),* $(,)?) => {
+        #[derive(Debug, Default, Clone, PartialEq)]
+        pub(crate) struct Partial {
+            $(pub(crate) $field: Option<($ty, Origin)>,)*
         }
-    }
-}
 
-impl fmt::Display for LogLevel {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(match self {
-            LogLevel::Off => "off",
-            LogLevel::Error => "error",
-            LogLevel::Warning => "warning",
-            LogLevel::Info => "info",
-            LogLevel::Debug => "debug",
-            LogLevel::Trace => "trace",
-        })
-    }
-}
-
-#[derive(Debug, Default, Clone, PartialEq)]
-pub(crate) struct Partial {
-    pub(crate) log_level: Option<(LogLevel, Origin)>,
-    pub(crate) web_listen_address: Option<(SocketAddr, Origin)>,
-    pub(crate) web_api_prefix: Option<(String, Origin)>,
-    pub(crate) web_base_maps: Option<(Vec<BaseMap>, Origin)>,
-    pub(crate) node_host: Option<(String, Origin)>,
-    pub(crate) node_http_port: Option<(u16, Origin)>,
-    pub(crate) node_console_enabled: Option<(bool, Origin)>,
-    pub(crate) node_console_port: Option<(u16, Origin)>,
-    pub(crate) node_kiss_enabled: Option<(bool, Origin)>,
-    pub(crate) node_kiss_port: Option<(u16, Origin)>,
-    pub(crate) database_url: Option<(String, Origin)>,
-}
-
-impl Partial {
-    fn or(self, lower: Partial) -> Partial {
-        Partial {
-            log_level: self.log_level.or(lower.log_level),
-            web_listen_address: self.web_listen_address.or(lower.web_listen_address),
-            web_api_prefix: self.web_api_prefix.or(lower.web_api_prefix),
-            web_base_maps: self.web_base_maps.or(lower.web_base_maps),
-            node_host: self.node_host.or(lower.node_host),
-            node_http_port: self.node_http_port.or(lower.node_http_port),
-            node_console_enabled: self.node_console_enabled.or(lower.node_console_enabled),
-            node_console_port: self.node_console_port.or(lower.node_console_port),
-            node_kiss_enabled: self.node_kiss_enabled.or(lower.node_kiss_enabled),
-            node_kiss_port: self.node_kiss_port.or(lower.node_kiss_port),
-            database_url: self.database_url.or(lower.database_url),
+        impl Partial {
+            fn or(self, lower: Partial) -> Partial {
+                Partial {
+                    $($field: self.$field.or(lower.$field),)*
+                }
+            }
         }
+    };
+}
+
+partial! {
+    log_stdout_enabled: bool,
+    log_stdout_level: LogLevel,
+    log_file_enabled: bool,
+    log_file_level: LogLevel,
+    log_file_filename: PathBuf,
+    log_syslog_enabled: bool,
+    log_syslog_level: LogLevel,
+    log_syslog_destination: String,
+    log_syslog_port: u16,
+    log_syslog_protocol: SyslogProtocol,
+    log_syslog_facility: Facility,
+    log_access_enabled: bool,
+    log_access_level: LogLevel,
+    log_access_filename: PathBuf,
+    log_access_real_ip_headers: Vec<String>,
+    log_access_trusted_proxies: Vec<IpNet>,
+    web_listen_address: SocketAddr,
+    web_api_prefix: String,
+    web_base_maps: Vec<BaseMap>,
+    web_https_enabled: bool,
+    web_https_port: u16,
+    web_https_redirect: bool,
+    web_https_certificate: PathBuf,
+    web_https_private_key: PathBuf,
+    web_headers: Vec<WebHeader>,
+    node_host: String,
+    node_http_port: u16,
+    node_console_enabled: bool,
+    node_console_port: u16,
+    node_kiss_enabled: bool,
+    node_kiss_port: u16,
+    database_url: String,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Output {
+    pub(crate) enabled: bool,
+    pub(crate) level: LogLevel,
+}
+
+impl Output {
+    pub(crate) fn active(&self) -> bool {
+        self.enabled && self.level != LogLevel::Off
     }
 }
 
 #[derive(Debug, Clone, PartialEq)]
+pub(crate) struct FileOutput {
+    pub(crate) output: Output,
+    pub(crate) filename: PathBuf,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct SyslogOutput {
+    pub(crate) output: Output,
+    pub(crate) destination: String,
+    pub(crate) port: u16,
+    pub(crate) protocol: SyslogProtocol,
+    pub(crate) facility: Facility,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct AccessOutput {
+    pub(crate) output: Output,
+    pub(crate) filename: PathBuf,
+    pub(crate) real_ip_headers: Vec<String>,
+    pub(crate) trusted_proxies: Vec<IpNet>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
 pub(crate) struct LogConfig {
-    pub(crate) level: LogLevel,
+    pub(crate) stdout: Output,
+    pub(crate) file: FileOutput,
+    pub(crate) syslog: SyslogOutput,
+    pub(crate) access: AccessOutput,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct HttpsConfig {
+    pub(crate) enabled: bool,
+    pub(crate) port: u16,
+    pub(crate) redirect: bool,
+    pub(crate) certificate: PathBuf,
+    pub(crate) private_key: PathBuf,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -182,6 +212,8 @@ pub(crate) struct WebConfig {
     pub(crate) listen_address: SocketAddr,
     pub(crate) api_prefix: String,
     pub(crate) base_maps: Vec<BaseMap>,
+    pub(crate) https: HttpsConfig,
+    pub(crate) headers: Vec<WebHeader>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -221,13 +253,74 @@ fn default_listen_address() -> SocketAddr {
     SocketAddr::from(([0, 0, 0, 0], 8080))
 }
 
+fn default_log_filename() -> PathBuf {
+    PathBuf::from(format!("{PROGRAM}.log"))
+}
+
+fn access_filename_next_to(log_file: &Path) -> PathBuf {
+    log_file.with_file_name(format!("{PROGRAM}-access.log"))
+}
+
+fn default_trusted_proxies() -> Vec<IpNet> {
+    ["127.0.0.1/32", "::1/128"]
+        .iter()
+        .filter_map(|s| s.parse().ok())
+        .collect()
+}
+
+#[cfg(test)]
+fn deb_layer() -> Partial {
+    let d = |v| Some((v, Origin::File));
+    Partial {
+        log_stdout_enabled: d(false),
+        log_file_level: Some((LogLevel::Warn, Origin::File)),
+        log_file_filename: Some((PathBuf::from(format!("/var/log/{PROGRAM}/{PROGRAM}.log")), Origin::File)),
+        log_access_filename: Some((
+            PathBuf::from(format!("/var/log/{PROGRAM}/{PROGRAM}-access.log")),
+            Origin::File,
+        )),
+        ..Partial::default()
+    }
+}
+
 #[cfg(test)]
 fn defaults_text() -> Vec<(&'static str, String)> {
     vec![
         ("config", DEFAULT_CONFIG_PATH.to_owned()),
-        ("log_level", DEFAULT_LOG_LEVEL.to_string()),
+        ("log_stdout_enabled", "true".to_owned()),
+        ("log_stdout_level", DEFAULT_LOG_LEVEL.to_string()),
+        ("log_file_enabled", "true".to_owned()),
+        ("log_file_level", DEFAULT_LOG_LEVEL.to_string()),
+        ("log_file_filename", default_log_filename().display().to_string()),
+        ("log_syslog_enabled", "false".to_owned()),
+        ("log_syslog_level", DEFAULT_LOG_LEVEL.to_string()),
+        ("log_syslog_destination", DEFAULT_SYSLOG_DESTINATION.to_owned()),
+        ("log_syslog_port", DEFAULT_SYSLOG_PORT.to_string()),
+        ("log_syslog_protocol", SyslogProtocol::Udp.to_string()),
+        ("log_syslog_facility", Facility::DAEMON.to_string()),
+        ("log_access_enabled", "true".to_owned()),
+        ("log_access_level", DEFAULT_LOG_LEVEL.to_string()),
+        (
+            "log_access_filename",
+            format!("{PROGRAM}-access.log in the folder of the log file"),
+        ),
+        ("log_access_real_ip_headers", "none".to_owned()),
+        (
+            "log_access_trusted_proxies",
+            default_trusted_proxies()
+                .iter()
+                .map(ToString::to_string)
+                .collect::<Vec<_>>()
+                .join(","),
+        ),
         ("web_listen_address", default_listen_address().to_string()),
         ("web_api_prefix", DEFAULT_API_PREFIX.to_owned()),
+        ("web_https_enabled", "false".to_owned()),
+        ("web_https_port", DEFAULT_HTTPS_PORT.to_string()),
+        ("web_https_redirect", "true".to_owned()),
+        ("web_https_certificate", DEFAULT_CERTIFICATE.to_owned()),
+        ("web_https_private_key", DEFAULT_PRIVATE_KEY.to_owned()),
+        ("web_header", "none".to_owned()),
         (
             "web_base_maps",
             default_base_maps()
@@ -318,6 +411,73 @@ fn check_host(value: Option<(String, Origin)>) -> Result<Option<String>> {
         .transpose()
 }
 
+fn check_destination((host, origin): (String, Origin)) -> Result<String> {
+    let ok = !host.is_empty() && host.chars().all(|c| c.is_ascii_alphanumeric() || ".-_:".contains(c));
+    if ok {
+        Ok(host)
+    } else {
+        Err(invalid(
+            "log.syslog.destination",
+            origin,
+            host,
+            "must be a host name or an IP address",
+        ))
+    }
+}
+
+fn check_filename(setting: &'static str, (path, origin): (PathBuf, Origin)) -> Result<PathBuf> {
+    if path.as_os_str().is_empty() || path.file_name().is_none() {
+        Err(invalid(setting, origin, path.display(), "must be the path of a file"))
+    } else {
+        Ok(path)
+    }
+}
+
+fn check_header_names((names, origin): (Vec<String>, Origin)) -> Result<Vec<String>> {
+    let names: Vec<String> = names.into_iter().filter(|n| !n.trim().is_empty()).collect();
+    match names
+        .iter()
+        .find(|n| axum::http::HeaderName::from_bytes(n.trim().as_bytes()).is_err())
+    {
+        Some(bad) => Err(invalid(
+            "log.access.real_ip_headers",
+            origin,
+            bad,
+            "not a valid header name",
+        )),
+        None => Ok(names.into_iter().map(|n| n.trim().to_owned()).collect()),
+    }
+}
+
+fn check_headers((headers, origin): (Vec<WebHeader>, Origin)) -> Result<Vec<WebHeader>> {
+    headers.iter().enumerate().try_for_each(|(i, h)| {
+        h.check()
+            .map_err(|reason| invalid("web.headers", origin, h, reason))
+            .and_then(|_| {
+                if headers[..i].iter().any(|o| o.name.eq_ignore_ascii_case(&h.name)) {
+                    Err(invalid("web.headers", origin, h, "each header may be given once"))
+                } else {
+                    Ok(())
+                }
+            })
+    })?;
+    Ok(headers)
+}
+
+fn check_https_port(listen: SocketAddr, value: (u16, Origin)) -> Result<u16> {
+    let port = check_port("web.https.port", value)?;
+    if port == listen.port() {
+        Err(invalid(
+            "web.https.port",
+            value.1,
+            port,
+            "must differ from the port of web.listen_address",
+        ))
+    } else {
+        Ok(port)
+    }
+}
+
 fn check_port(setting: &'static str, (port, origin): (u16, Origin)) -> Result<u16> {
     if port == 0 {
         Err(invalid(setting, origin, port, "must be between 1 and 65535"))
@@ -339,17 +499,75 @@ fn check_database_url((url, origin): (String, Origin)) -> Result<String> {
     }
 }
 
+fn output(enabled: Option<(bool, Origin)>, default: bool, level: Option<(LogLevel, Origin)>) -> Output {
+    Output {
+        enabled: with_default(enabled, default).0,
+        level: with_default(level, DEFAULT_LOG_LEVEL).0,
+    }
+}
+
+fn build_log(p: &Partial) -> Result<LogConfig> {
+    let file_name = check_filename(
+        "log.file.filename",
+        with_default(p.log_file_filename.clone(), default_log_filename()),
+    )?;
+    let access_default = access_filename_next_to(&file_name);
+    Ok(LogConfig {
+        stdout: output(p.log_stdout_enabled, true, p.log_stdout_level),
+        file: FileOutput {
+            output: output(p.log_file_enabled, true, p.log_file_level),
+            filename: file_name,
+        },
+        syslog: SyslogOutput {
+            output: output(p.log_syslog_enabled, false, p.log_syslog_level),
+            destination: check_destination(with_default(
+                p.log_syslog_destination.clone(),
+                DEFAULT_SYSLOG_DESTINATION.to_owned(),
+            ))?,
+            port: check_port("log.syslog.port", with_default(p.log_syslog_port, DEFAULT_SYSLOG_PORT))?,
+            protocol: with_default(p.log_syslog_protocol, SyslogProtocol::Udp).0,
+            facility: with_default(p.log_syslog_facility, Facility::DAEMON).0,
+        },
+        access: AccessOutput {
+            output: output(p.log_access_enabled, true, p.log_access_level),
+            filename: check_filename(
+                "log.access.filename",
+                with_default(p.log_access_filename.clone(), access_default),
+            )?,
+            real_ip_headers: check_header_names(with_default(p.log_access_real_ip_headers.clone(), vec![]))?,
+            trusted_proxies: with_default(p.log_access_trusted_proxies.clone(), default_trusted_proxies()).0,
+        },
+    })
+}
+
+fn build_web(p: &Partial) -> Result<WebConfig> {
+    let listen_address = with_default(p.web_listen_address, default_listen_address()).0;
+    Ok(WebConfig {
+        listen_address,
+        api_prefix: check_api_prefix(with_default(p.web_api_prefix.clone(), DEFAULT_API_PREFIX.to_owned()))?,
+        base_maps: check_base_maps(with_default(p.web_base_maps.clone(), default_base_maps()))?,
+        https: HttpsConfig {
+            enabled: with_default(p.web_https_enabled, false).0,
+            port: check_https_port(listen_address, with_default(p.web_https_port, DEFAULT_HTTPS_PORT))?,
+            redirect: with_default(p.web_https_redirect, true).0,
+            certificate: check_filename(
+                "web.https.certificate",
+                with_default(p.web_https_certificate.clone(), PathBuf::from(DEFAULT_CERTIFICATE)),
+            )?,
+            private_key: check_filename(
+                "web.https.private_key",
+                with_default(p.web_https_private_key.clone(), PathBuf::from(DEFAULT_PRIVATE_KEY)),
+            )?,
+        },
+        headers: check_headers(with_default(p.web_headers.clone(), vec![]))?,
+    })
+}
+
 fn build(config_path: PathBuf, p: Partial) -> Result<Config> {
     Ok(Config {
         config_path,
-        log: LogConfig {
-            level: with_default(p.log_level, DEFAULT_LOG_LEVEL).0,
-        },
-        web: WebConfig {
-            listen_address: with_default(p.web_listen_address, default_listen_address()).0,
-            api_prefix: check_api_prefix(with_default(p.web_api_prefix, DEFAULT_API_PREFIX.to_owned()))?,
-            base_maps: check_base_maps(with_default(p.web_base_maps, default_base_maps()))?,
-        },
+        log: build_log(&p)?,
+        web: build_web(&p)?,
         node: NodeConfig {
             host: check_host(p.node_host)?,
             http_port: check_port("node.http_port", with_default(p.node_http_port, DEFAULT_HTTP_PORT))?,
@@ -444,7 +662,20 @@ mod tests {
     #[test]
     fn runs_with_no_sources() {
         let c = defaults();
-        assert_eq!(c.log.level, LogLevel::Info);
+        assert_eq!(
+            c.log.stdout,
+            Output {
+                enabled: true,
+                level: LogLevel::Info
+            }
+        );
+        assert_eq!(c.log.file.filename, PathBuf::from("meshcom-status.log"));
+        assert!(!c.log.syslog.output.enabled);
+        assert_eq!(c.log.access.filename, PathBuf::from("meshcom-status-access.log"));
+        assert_eq!(c.log.access.trusted_proxies.len(), 2);
+        assert!(!c.web.https.enabled);
+        assert_eq!(c.web.https.port, 8443);
+        assert!(c.web.headers.is_empty());
         assert_eq!(c.web.listen_address, "0.0.0.0:8080".parse().unwrap());
         assert_eq!(c.web.api_prefix, "/api");
         assert_eq!(c.node.host, None);
@@ -537,12 +768,41 @@ mod tests {
     }
 
     #[test]
-    fn log_level_names() {
-        assert_eq!("WARNING".parse::<LogLevel>().unwrap(), LogLevel::Warning);
-        assert_eq!("Info".parse::<LogLevel>().unwrap(), LogLevel::Info);
-        assert!("warn".parse::<LogLevel>().is_err());
-        assert!("3".parse::<LogLevel>().is_err());
-        assert_eq!(LogLevel::Warning.to_string(), "warning");
+    fn access_log_defaults_next_to_the_log_file() {
+        let layer = Partial {
+            log_file_filename: Some((PathBuf::from("/var/log/x/app.log"), Origin::File)),
+            ..Partial::default()
+        };
+        let c = build(PathBuf::from("a"), layer).unwrap();
+        assert_eq!(
+            c.log.access.filename,
+            PathBuf::from("/var/log/x/meshcom-status-access.log")
+        );
+    }
+
+    #[test]
+    fn new_setting_checks() {
+        let file = |v: &str| check_filename("s", (PathBuf::from(v), Origin::File));
+        assert!(file("a.log").is_ok());
+        assert!(file("").is_err());
+        assert!(file("/").is_err());
+        assert!(check_destination(("::1".into(), Origin::File)).is_ok());
+        assert!(check_destination(("a b".into(), Origin::File)).is_err());
+        assert_eq!(
+            check_header_names((vec!["X-Real-IP".into(), " ".into()], Origin::File)).unwrap(),
+            vec!["X-Real-IP".to_owned()]
+        );
+        assert!(check_header_names((vec!["Bad Name".into()], Origin::File)).is_err());
+        let header = |s: &str| s.parse::<WebHeader>().unwrap();
+        assert!(check_headers((vec![header("X-A: 1"), header("X-B: 2")], Origin::File)).is_ok());
+        assert!(check_headers((vec![header("X-A: 1"), header("x-a: 2")], Origin::File)).is_err());
+        assert!(check_headers((vec![header("Location: /")], Origin::File)).is_err());
+        let listen = default_listen_address();
+        assert!(check_https_port(listen, (8443, Origin::File)).is_ok());
+        let err = check_https_port(listen, (8080, Origin::Environment))
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("web.https.port"), "{err}");
     }
 
     #[test]
@@ -577,6 +837,16 @@ mod tests {
         let custom = Partial {
             node_host: Some(("10.1.2.3".into(), Origin::CommandLine)),
             node_kiss_enabled: Some((true, Origin::CommandLine)),
+            log_syslog_enabled: Some((true, Origin::CommandLine)),
+            log_syslog_protocol: Some((SyslogProtocol::Tcp, Origin::CommandLine)),
+            log_syslog_facility: Some(("local3".parse().unwrap(), Origin::CommandLine)),
+            log_access_real_ip_headers: Some((vec!["X-Forwarded-For".into()], Origin::CommandLine)),
+            log_access_trusted_proxies: Some((vec!["10.0.0.0/8".parse().unwrap()], Origin::CommandLine)),
+            web_https_enabled: Some((true, Origin::CommandLine)),
+            web_headers: Some((
+                vec!["Strict-Transport-Security: max-age=31536000".parse().unwrap()],
+                Origin::CommandLine,
+            )),
             web_base_maps: Some((
                 vec![BaseMap {
                     name: "Topo \"quoted\"".into(),
@@ -602,6 +872,24 @@ mod tests {
         assert_eq!(render::render(&defaults(), &cli::short_help), shipped);
         let (parsed, _) = resolve_from(Partial::default(), PathBuf::from("x.toml"), Some(shipped)).unwrap();
         assert_eq!(parsed, defaults());
+    }
+
+    #[test]
+    fn shipped_deb_config_matches_the_deb_defaults() {
+        let shipped = include_str!("../../packaging/deb/meshcom-status.toml");
+        let deb = build(PathBuf::from("x.toml"), deb_layer()).unwrap();
+        if std::env::var_os("MESHCOM_STATUS_BLESS").is_some() {
+            std::fs::write(
+                "packaging/deb/meshcom-status.toml",
+                render::render(&deb, &cli::short_help),
+            )
+            .unwrap();
+        }
+        assert_eq!(render::render(&deb, &cli::short_help), shipped);
+        let (parsed, _) = resolve_from(Partial::default(), PathBuf::from("x.toml"), Some(shipped)).unwrap();
+        assert_eq!(parsed, deb);
+        assert!(!deb.log.stdout.enabled);
+        assert_eq!(deb.log.file.output.level, LogLevel::Warn);
     }
 
     #[test]

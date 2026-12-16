@@ -273,7 +273,9 @@ docker run -d --name meshcom-status -p 8080:8080 \
 
 Every setting is also an environment variable (`--help` and `docker/env.example` list them). A
 configuration file can be mounted on `/etc/meshcom-status/meshcom-status.toml`. The image listens
-on `0.0.0.0:8080`; the health check is `GET /health`.
+on `0.0.0.0:8080` (and on `8443` when HTTPS is enabled); the health check is `GET /health`. In the
+container nothing is written to files: the log goes to standard output at `warn`, the access log
+to standard output too.
 
 The `dev` target is the development environment (Rust with clippy and rustfmt, Node.js and npm,
 in the pinned versions), to run with the repository mounted; the `artifact` target is the release
@@ -298,20 +300,24 @@ sudo apt install ./meshcom-status_1.2.0-1_amd64.deb
 | `/usr/bin/meshcom-status`                        | the program                                     |
 | `/etc/meshcom-status/meshcom-status.toml`        | the configuration (conffile, `root:meshcom-status 0640`) |
 | `/usr/lib/systemd/system/meshcom-status.service` | the service                                     |
+| `/var/log/meshcom-status/`                       | `meshcom-status.log` (level `warn`) and `meshcom-status-access.log` |
+| `/etc/logrotate.d/meshcom-status`                | daily rotation, 30 days kept, compressed (conffile) |
 | `/usr/share/doc/meshcom-status/`                 | README, copyright, changelog                    |
 
 - Installing creates the system user and group `meshcom-status` (no home, no shell), enables and
   starts the `meshcom-status` service, which runs as that user with a hardened unit (no
   capabilities, read-only system, private `/tmp`), and restarts it on upgrades.
 - Set the node and the database in `/etc/meshcom-status/meshcom-status.toml`, then
-  `sudo systemctl restart meshcom-status`; logs: `journalctl -u meshcom-status`. Upgrades keep
+  `sudo systemctl restart meshcom-status`; logs in `/var/log/meshcom-status/` (errors that stop
+  the program before its log starts are in `journalctl -u meshcom-status`). Upgrades keep
   your changes to the file. PostgreSQL is recommended on the same host (`Recommends: postgresql`);
   the service retries every 10 s until the database answers.
 - `apt remove` stops and removes the program but keeps the configuration and the user;
-  `apt purge` also deletes the configuration, the user and the group.
+  `apt purge` also deletes the configuration, the logs, the user and the group.
 
 The package is built by `packaging/deb/build.sh` (`dpkg-deb`, no debhelper) from the release
-binary; `packaging/deb/` holds the unit, the maintainer scripts and the lintian overrides.
+binary; `packaging/deb/` holds the configuration file, the unit, the `logrotate` entry, the
+maintainer scripts and the lintian overrides.
 
 ## Continuous integration and releases
 
@@ -369,6 +375,53 @@ in this order of precedence. `meshcom-status --help` lists them all with their d
 
 ```bash
 meshcom-status -n 192.0.2.10 --config-dump   # write meshcom-status.toml with every setting
+```
+
+### Logs
+
+The log has three outputs, each enabled and filtered on its own (`[log.stdout]`, `[log.file]`,
+`[log.syslog]`): levels `off`, `error`, `warn`, `info`, `debug`, `trace`. Every line starts with
+a UTC timestamp with microseconds; the first and last lines are `START meshcom-status <version>`
+and `STOP meshcom-status <version>`, written by every enabled output whatever its level. Syslog
+uses RFC 5424 over UDP or TCP (octet counting); an unreachable server never slows the program.
+The program never rotates its files: use `logrotate` with `copytruncate`.
+
+The access log (`[log.access]`) has one line per HTTP request in the Combined Log Format, with
+the duration in seconds added, so GoAccess or fail2ban read it as is:
+
+```
+198.51.100.20 - - [16/Dec/2026:23:52:06 +0000] "GET /api/public/v1/nodes HTTP/1.1" 200 9902 "-" "curl/8.14.1" 0.001
+```
+
+`/health` is logged only at level `debug`. When disabled, the lines go to standard output.
+Behind a reverse proxy, list the headers that carry the client's address in `real_ip_headers`
+(for example `X-Forwarded-For`) and the proxies in `trusted_proxies` (by default the loopback
+addresses): the headers are read only on requests from those proxies, from the right.
+
+| Output  | Single binary                 | Debian package                              | Container        |
+|---------|-------------------------------|---------------------------------------------|------------------|
+| stdout  | `info`                        | off                                         | `warn`           |
+| file    | `info`, `meshcom-status.log`  | `warn`, `/var/log/meshcom-status/`          | off              |
+| syslog  | off                           | off                                         | off              |
+| access  | `meshcom-status-access.log`   | `/var/log/meshcom-status/`                  | standard output  |
+
+### HTTPS and response headers
+
+With `--web-https-enabled true` (`[web.https]`) the server also serves HTTPS, on port `8443` of
+the same address, from `fullchain.pem` and `privkey.pem` (the file names of the common ACME
+clients; set others with `--web-https-certificate` / `--web-https-private-key`). The files are
+read at start: the program does not start when they are missing or do not match. TLS 1.2 and
+1.3 only; TLS 1.3 prefers the hybrid post-quantum key exchange `X25519MLKEM768` (ML-KEM-768 with
+X25519), with the classical groups for older clients. Plain HTTP then redirects to HTTPS (`307`,
+`--web-https-redirect false` to serve both), except `/health`, which answers on both.
+
+Headers added to every answer go in `[web.headers]` (or `--web-header "Name: value"`, repeated):
+empty by default, a header the answer already has is kept.
+
+```toml
+[web.headers]
+"Strict-Transport-Security" = "max-age=31536000"
+"X-Frame-Options" = "DENY"
 ```
 
 ## Development

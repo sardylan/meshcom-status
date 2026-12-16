@@ -1,14 +1,19 @@
+mod access;
 mod api;
 mod assets;
 mod encoding;
+mod policy;
+mod tls;
 mod ws;
 
+use std::net::SocketAddr;
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Instant, SystemTime};
 
 use axum::Router;
-use axum::extract::{Query, Request, State, WebSocketUpgrade};
-use axum::http::{HeaderMap, HeaderValue, StatusCode, Uri, header};
+use axum::body::HttpBody;
+use axum::extract::{ConnectInfo, Query, Request, State, WebSocketUpgrade};
+use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode, Uri, header};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
@@ -18,7 +23,8 @@ use tokio::sync::watch;
 
 use crate::app::Hub;
 use crate::chat::{self, Target};
-use crate::config::WebConfig;
+use crate::clock;
+use crate::config::{AccessOutput, IpNet, WebConfig};
 use crate::errors::{Error, Result};
 use crate::frame::Reception;
 use crate::logging::ACCESS;
@@ -243,17 +249,53 @@ async fn resource(s: &AppState, path: &str, headers: &HeaderMap) -> Response {
     response
 }
 
-async fn access_log(request: Request, next: Next) -> Response {
+#[derive(Clone)]
+struct ClientAddress {
+    headers: Arc<[HeaderName]>,
+    trusted: Arc<[IpNet]>,
+}
+
+impl ClientAddress {
+    fn new(access: &AccessOutput) -> ClientAddress {
+        ClientAddress {
+            headers: access
+                .real_ip_headers
+                .iter()
+                .filter_map(|h| HeaderName::from_bytes(h.as_bytes()).ok())
+                .collect(),
+            trusted: access.trusted_proxies.iter().copied().collect(),
+        }
+    }
+}
+
+async fn access_log(State(client): State<ClientAddress>, request: Request, next: Next) -> Response {
     let start = Instant::now();
-    let method = request.method().clone();
-    let path = request.uri().path().to_owned();
+    let at_micros = clock::unix_micros(SystemTime::now());
+    let peer = request.extensions().get::<ConnectInfo<tls::Peer>>().map(|c| c.0.0.ip());
+    let address = peer.map(|p| access::client(p, request.headers(), &client.headers, &client.trusted));
+    let method = request.method().to_string();
+    let target = request.uri().path_and_query().map_or("/", |p| p.as_str()).to_owned();
+    let version = format!("{:?}", request.version());
+    let referer = request.headers().get(header::REFERER).map(|v| v.as_bytes().to_vec());
+    let agent = request.headers().get(header::USER_AGENT).map(|v| v.as_bytes().to_vec());
+    let check = request.uri().path() == policy::HEALTH;
     let response = next.run(request).await;
-    let status = response.status().as_u16();
-    let ms = start.elapsed().as_secs_f64() * 1000.0;
-    if path == "/health" {
-        tracing::debug!(target: ACCESS, "{method} {path} {status} {ms:.1}ms");
+    let line = access::line(&access::Entry {
+        client: address,
+        at_micros,
+        method: &method,
+        target: &target,
+        version: &version,
+        status: response.status().as_u16(),
+        bytes: response.body().size_hint().exact(),
+        referer: referer.as_deref(),
+        agent: agent.as_deref(),
+        seconds: start.elapsed().as_secs_f64(),
+    });
+    if check {
+        tracing::debug!(target: ACCESS, "{line}");
     } else {
-        tracing::info!(target: ACCESS, "{method} {path} {status} {ms:.1}ms");
+        tracing::info!(target: ACCESS, "{line}");
     }
     response
 }
@@ -270,20 +312,45 @@ fn router(state: AppState, api_prefix: &str) -> Router {
         .route("/public/v1/stats", get(stats))
         .route("/public/v1/ws", get(websocket));
     Router::new()
-        .route("/health", get(health))
+        .route(policy::HEALTH, get(health))
         .route("/", get(index))
         .nest(api_prefix, api)
         .fallback(static_file)
         .with_state(state)
-        .layer(middleware::from_fn(access_log))
 }
 
-pub(crate) async fn serve(web: &WebConfig, hub: Arc<Hub>, shutdown: watch::Receiver<bool>) -> Result<()> {
+fn finish(routes: Router, headers: &policy::Headers, client: &ClientAddress) -> Router {
+    routes
+        .layer(middleware::from_fn_with_state(headers.clone(), policy::add_headers))
+        .layer(middleware::from_fn_with_state(client.clone(), access_log))
+}
+
+async fn stopped(mut shutdown: watch::Receiver<bool>) {
+    let _ = shutdown.wait_for(|&s| s).await;
+}
+
+pub(crate) async fn serve(
+    web: &WebConfig,
+    access: &AccessOutput,
+    hub: Arc<Hub>,
+    shutdown: watch::Receiver<bool>,
+) -> Result<()> {
+    let tls_config = web.https.enabled.then(|| tls::server_config(&web.https)).transpose()?;
     let state = AppState {
         hub,
         assets: Arc::new(assets::Assets::load(web)?),
         shutdown: shutdown.clone(),
     };
+    let routes = router(state, &web.api_prefix);
+    let headers: policy::Headers = web.headers.iter().filter_map(|h| h.check().ok()).collect();
+    let client = ClientAddress::new(access);
+    let plain = match tls_config.is_some() && web.https.redirect {
+        true => routes
+            .clone()
+            .layer(middleware::from_fn_with_state(web.https.port, policy::redirect)),
+        false => routes.clone(),
+    };
+
     let address = web.listen_address;
     let listener = TcpListener::bind(address).await.map_err(|source| Error::Bind {
         address: address.to_string(),
@@ -293,13 +360,27 @@ pub(crate) async fn serve(web: &WebConfig, hub: Arc<Hub>, shutdown: watch::Recei
         "web server listening on http://{address}/ (API under {})",
         web.api_prefix
     );
-    let mut stop = shutdown;
-    axum::serve(listener, router(state, &web.api_prefix))
-        .with_graceful_shutdown(async move {
-            let _ = stop.wait_for(|&s| s).await;
-        })
-        .await
-        .map_err(Error::Serve)
+    let http = axum::serve(
+        listener,
+        finish(plain, &headers, &client).into_make_service_with_connect_info::<tls::Peer>(),
+    )
+    .with_graceful_shutdown(stopped(shutdown.clone()));
+
+    let Some(tls_config) = tls_config else {
+        return http.await.map_err(Error::Serve);
+    };
+    let tls_address = SocketAddr::new(address.ip(), web.https.port);
+    let tls_listener = tls::bind(tls_address, tls_config).await?;
+    tracing::info!("web server listening on https://{tls_address}/");
+    let https = axum::serve(
+        tls_listener,
+        finish(routes, &headers, &client).into_make_service_with_connect_info::<tls::Peer>(),
+    )
+    .with_graceful_shutdown(stopped(shutdown));
+    tokio::try_join!(async { http.await.map_err(Error::Serve) }, async {
+        https.await.map_err(Error::Serve)
+    })
+    .map(|_| ())
 }
 
 #[cfg(test)]

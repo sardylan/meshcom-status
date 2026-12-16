@@ -204,6 +204,14 @@ mod tests {
                 attribution: "</script><b>x</b>".into(),
                 max_zoom: 17,
             }],
+            https: crate::config::HttpsConfig {
+                enabled: false,
+                port: 8443,
+                redirect: true,
+                certificate: "c.pem".into(),
+                private_key: "k.pem".into(),
+            },
+            headers: vec![],
         }
     }
 

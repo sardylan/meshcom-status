@@ -30,6 +30,7 @@ if [ "$1" = "purge" ]; then
             groupdel "$NAME" || true
         fi
     fi
+    rm -rf /var/log/meshcom-status
     rmdir /etc/meshcom-status 2>/dev/null || true
 fi
 

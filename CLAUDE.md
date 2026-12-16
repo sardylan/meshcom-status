@@ -32,8 +32,13 @@ in [`README.md`](README.md).
   `dpkg-deb`, `objdump`); user `meshcom-status` created in `postinst`, deleted on `purge`;
   conffile `/etc/meshcom-status/meshcom-status.toml`. Do not install packages on the development
   machine to test them.
-- Default config file: after changing a setting, regenerate `packaging/meshcom-status.toml` with
-  `--config-dump` (the test `shipped_default_config_matches_the_defaults` fails otherwise).
+- Default config files: after changing a setting, regenerate `packaging/meshcom-status.toml` with
+  `--config-dump` and the Debian one, `packaging/deb/meshcom-status.toml` (the same with the
+  package's log defaults, `deb_layer()` in `src/config/mod.rs`), with
+  `MESHCOM_STATUS_BLESS=1 cargo test shipped_deb` then `cargo test` again (the tests
+  `shipped_default_config_matches_the_defaults` / `shipped_deb_config_matches_the_deb_defaults`
+  fail otherwise). Running the binary writes `meshcom-status.log` and
+  `meshcom-status-access.log` in the working directory by default (ignored by git).
 - One version for back end and front end: `Cargo.toml` and `web/package.json` (and its lock file)
   must match, `build.rs` fails the build otherwise. Raise both together (`npm version <v>
   --no-git-tag-version` in `web/`).
@@ -56,14 +61,14 @@ in [`README.md`](README.md).
 |------------------------|----------------------------------------------------------------------|
 | `src/main.rs`          | `main()` / `program()` (Rust guidelines §2)                          |
 | `src/errors.rs`        | the crate `Error` and `Result`                                       |
-| `src/config/`          | settings: `cli.rs` (clap + env), `file.rs` (TOML), `render.rs` (dump) |
-| `src/logging.rs`       | `tracing` setup, UTC microsecond timestamps                          |
+| `src/config/`          | settings: `cli.rs` (clap + env), `file.rs` (TOML), `render.rs` (dump), `values.rs` (level, facility, CIDR, header) |
+| `src/logging/`         | `tracing` outputs: stdout, file, syslog (`syslog.rs`, RFC 5424 on its own thread), access log; `START`/`STOP` under target `lifecycle` |
 | `src/clock.rs`         | pure time formatting                                                 |
 | `src/frame.rs`         | `Frame`/`Observation` shared by the sources, callsign/path/HEY parsing |
 | `src/aprs.rs`          | APRS position: uncompressed and compressed (base-91, GGA altitude)   |
 | `src/console/`         | source: net console `RX_FRAME` lines and the raw MeshCom frame       |
 | `src/kiss/`            | source: KISS deframer, AX.25, RxMeta/SrcInfo assembly                |
-| `src/node_http/`       | source: own callsign/position from `/getparam/` (raw HTTP client)    |
+| `src/node_http/`       | source: own callsign/position from `/getparam/` (`reqwest`)          |
 | `src/retry.rs`         | reconnect delay of the sources: doubles up to 60 s, resets after a connection lasting 60 s — pure |
 | `src/graph.rs`         | `Nodes` registry (global) and `window()`: links/routes of N receptions — pure |
 | `src/chat.rs`          | chat targets (broadcast / channel / callsign), copy grouping — pure  |
@@ -72,16 +77,16 @@ in [`README.md`](README.md).
 | `src/store/`           | PostgreSQL (sqlx): receptions and nodes; `migrations/` has the schema |
 | `src/import.rs`        | `--import`: parse an export of another instance's API                |
 | `src/app.rs`           | wiring: sources → hub (store + nodes) → web events; the import       |
-| `src/web/`             | axum: page, REST API, WebSocket (per-client window), Problem Details |
+| `src/web/`             | axum: page, REST API, WebSocket (per-client window), Problem Details; `access.rs` (Combined Log Format, client address behind proxies — pure), `policy.rs` (HTTPS redirect, `[web.headers]`), `tls.rs` (rustls + `aws-lc-rs`, post-quantum key exchange, TLS listener) |
 | `src/web/assets.rs`, `encoding.rs` | front end embedded as Brotli; identity/br/zstd/gzip forms computed on first request, kept in RAM; `Accept-Encoding` negotiation — pure |
 | `docker/`              | `Dockerfile` (`base` / `dev` / `build` / `artifact` / `prod`; pins Rust and Node.js), `Dockerfile.dockerignore`, `compose.yml` (`postgres` 17 + `server`), `env.example`; `.env` and `volumes/` local only |
 | `.github/workflows/ci.yml` | GitHub Actions: tests on merge requests and `develop`/`main`; on `v*` tags, native builds of 5 archives, 2 `.deb`, a 2-architecture image, then publication |
 | `.github/dependabot.yml` | weekly update merge requests: Cargo, npm (`web/`), GitHub Actions; minor/patch grouped. Rust/Node.js pins stay manual |
-| `packaging/`           | `meshcom-status.toml` (default config, = `--config-dump`, checked by a test); `deb/`: `build.sh` (dpkg-deb), systemd unit, maintainer scripts, lintian overrides |
+| `packaging/`           | `meshcom-status.toml` (default config, = `--config-dump`, checked by a test); `deb/`: `build.sh` (dpkg-deb), `meshcom-status.toml` (the package's config, checked by a test), systemd unit (`LogsDirectory=`), `logrotate`, maintainer scripts, lintian overrides |
 | `build.rs`             | builds `web/` with npm into `$OUT_DIR/web` (embedded by `src/web/assets.rs`) |
 | `web/src/lib/`         | front end: config, API types, WebSocket context (`live.tsx`), settings, geometry, GeoJSON — tested with vitest |
 | `web/src/components/`  | front end: `MapView` (panel, MapLibre `MapPane`, `PathBanner`, `LayerSwitcher`), `ChatView`, `StatsView` (SVG `charts.tsx`) |
-| `tests/fixtures/`      | real captures from a node (net console, KISS, HTTP)                  |
+| `tests/fixtures/`      | real captures from a node (net console, KISS, HTTP); `tls/`: a self-signed `localhost` certificate and keys for the TLS tests |
 
 ## Domain notes
 

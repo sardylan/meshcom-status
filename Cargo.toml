@@ -10,14 +10,16 @@ axum = { version = "0.8.9", features = ["ws"] }
 brotli = "9.1.6"
 clap = { version = "4.6.10", features = ["derive", "env", "color", "wrap_help"] }
 flate2 = "1.1.11"
+reqwest = { version = "0.13", default-features = false, features = ["rustls"] }
 rust-embed = { version = "8.14.0", features = ["debug-embed", "interpolate-folder-path", "mime-guess"] }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "postgres", "macros", "migrate", "json", "uuid"] }
 tokio = { version = "1.54.2", features = ["rt-multi-thread", "net", "fs", "io-util", "time", "sync", "macros", "signal"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["aws_lc_rs", "tls12"] }
 toml = "1.2.3"
 tracing = "0.1.45"
-tracing-subscriber = { version = "0.3.24", default-features = false, features = ["fmt", "std", "ansi"] }
+tracing-subscriber = { version = "0.3.24", default-features = false, features = ["fmt", "std", "ansi", "registry"] }
 uuid = { version = "1.29.3", features = ["serde"] }
 zstd = { version = "0.14.5", default-features = false }
 

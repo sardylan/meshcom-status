@@ -34,7 +34,8 @@ ROOT="$STAGE/$NAME"
 DOC="$ROOT/usr/share/doc/$NAME"
 
 install -D -m 0755 "$BINARY" "$ROOT/usr/bin/$NAME"
-install -D -m 0640 packaging/meshcom-status.toml "$ROOT/etc/$NAME/$NAME.toml"
+install -D -m 0640 "$HERE/$NAME.toml" "$ROOT/etc/$NAME/$NAME.toml"
+install -D -m 0644 "$HERE/logrotate" "$ROOT/etc/logrotate.d/$NAME"
 install -D -m 0644 "$HERE/$NAME.service" "$ROOT/usr/lib/systemd/system/$NAME.service"
 install -d -m 0755 "$DOC"
 gzip -9n < README.md > "$DOC/README.md.gz"
@@ -76,7 +77,7 @@ Architecture: $ARCH
 Maintainer: $MAINTAINER
 Installed-Size: $SIZE
 Depends: $DEPENDS
-Recommends: postgresql
+Recommends: postgresql, logrotate
 Section: net
 Priority: optional
 Description: status server for the MeshCom network
@@ -84,10 +85,11 @@ Description: status server for the MeshCom network
  on a live web map which nodes hear which, with paths, signal reports, a
  chat view and statistics. Frames are stored in PostgreSQL.
  .
- The service runs as the unprivileged meshcom-status user and is
- configured in /etc/meshcom-status/meshcom-status.toml.
+ The service runs as the unprivileged meshcom-status user, is
+ configured in /etc/meshcom-status/meshcom-status.toml and logs to
+ /var/log/meshcom-status/, rotated daily by logrotate.
 EOF
-echo "/etc/$NAME/$NAME.toml" > "$ROOT/DEBIAN/conffiles"
+printf '%s\n' "/etc/$NAME/$NAME.toml" "/etc/logrotate.d/$NAME" > "$ROOT/DEBIAN/conffiles"
 for script in postinst prerm postrm; do
     install -m 0755 "$HERE/$script" "$ROOT/DEBIAN/$script"
 done

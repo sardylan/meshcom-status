@@ -1,0 +1,10 @@
+/var/log/meshcom-status/*.log {
+    daily
+    rotate 30
+    compress
+    delaycompress
+    copytruncate
+    missingok
+    notifempty
+    su meshcom-status meshcom-status
+}

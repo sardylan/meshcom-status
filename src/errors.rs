@@ -49,6 +49,23 @@ pub(crate) enum Error {
         encoding: &'static str,
         source: std::io::Error,
     },
+    LogFile {
+        path: PathBuf,
+        source: std::io::Error,
+    },
+    Certificate {
+        path: PathBuf,
+        source: tokio_rustls::rustls::pki_types::pem::Error,
+    },
+    Tls(tokio_rustls::rustls::Error),
+    HttpRequest {
+        url: String,
+        source: reqwest::Error,
+    },
+    HttpStatus {
+        url: String,
+        status: u16,
+    },
 
     ConfigInvalid {
         setting: &'static str,
@@ -94,6 +111,13 @@ impl fmt::Display for Error {
             Error::Encoding { path, encoding, source } => {
                 write!(f, "cannot make the {encoding} form of {path}: {source}")
             }
+            Error::LogFile { path, source } => write!(f, "cannot open log file {}: {source}", path.display()),
+            Error::Certificate { path, source } => {
+                write!(f, "cannot read TLS file {}: {source}", path.display())
+            }
+            Error::Tls(e) => write!(f, "invalid TLS configuration: {e}"),
+            Error::HttpRequest { url, source } => write!(f, "request to {url} failed: {source}"),
+            Error::HttpStatus { url, status } => write!(f, "request to {url} answered with status {status}"),
             Error::ConfigInvalid {
                 setting,
                 origin,
@@ -131,7 +155,11 @@ impl std::error::Error for Error {
             Error::Serve(e) => Some(e),
             Error::Connect { source, .. } => Some(source),
             Error::Encoding { source, .. } => Some(source),
-            Error::ConfigInvalid { .. } | Error::Invalid { .. } => None,
+            Error::LogFile { source, .. } => Some(source),
+            Error::Certificate { source, .. } => Some(source),
+            Error::Tls(e) => Some(e),
+            Error::HttpRequest { source, .. } => Some(source),
+            Error::HttpStatus { .. } | Error::ConfigInvalid { .. } | Error::Invalid { .. } => None,
         }
     }
 }
@@ -258,6 +286,23 @@ mod tests {
                 encoding: "br",
                 source: io(),
             },
+            Error::LogFile {
+                path: "a.log".into(),
+                source: io(),
+            },
+            Error::Certificate {
+                path: "a.pem".into(),
+                source: tokio_rustls::rustls::pki_types::pem::Error::NoItemsFound,
+            },
+            Error::Tls(tokio_rustls::rustls::Error::General("x".into())),
+            Error::HttpRequest {
+                url: "x".into(),
+                source: reqwest::Client::new().get("not a url").build().unwrap_err(),
+            },
+            Error::HttpStatus {
+                url: "http://h/".into(),
+                status: 500,
+            },
             Error::ConfigInvalid {
                 setting: "web.api_prefix",
                 origin: "file",
@@ -280,7 +325,10 @@ mod tests {
     #[test]
     fn source_is_set_for_wrapping_variants() {
         all().iter().for_each(|e| {
-            let expected = !matches!(e, Error::ConfigInvalid { .. } | Error::Invalid { .. });
+            let expected = !matches!(
+                e,
+                Error::HttpStatus { .. } | Error::ConfigInvalid { .. } | Error::Invalid { .. }
+            );
             assert_eq!(e.source().is_some(), expected, "{e:?}");
         });
     }

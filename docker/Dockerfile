@@ -51,7 +51,10 @@ COPY LICENSE.md README.md /usr/share/doc/meshcom-status/
 LABEL org.opencontainers.image.title="meshcom-status" \
       org.opencontainers.image.licenses="GPL-3.0-or-later"
 ENV MESHCOM_STATUS_CONFIG=/etc/meshcom-status/meshcom-status.toml \
-    MESHCOM_STATUS_WEB_LISTEN_ADDRESS=0.0.0.0:8080
+    MESHCOM_STATUS_WEB_LISTEN_ADDRESS=0.0.0.0:8080 \
+    MESHCOM_STATUS_LOG_STDOUT_LEVEL=warn \
+    MESHCOM_STATUS_LOG_FILE_ENABLED=false \
+    MESHCOM_STATUS_LOG_ACCESS_ENABLED=false
 USER meshcom:meshcom
-EXPOSE 8080
+EXPOSE 8080 8443
 ENTRYPOINT ["/usr/local/bin/meshcom-status"]

@@ -2,8 +2,6 @@ mod parse;
 
 use std::time::Duration;
 
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::TcpStream;
 use tokio::sync::mpsc;
 
 use crate::aprs::Position;
@@ -15,31 +13,33 @@ const TIMEOUT: Duration = Duration::from_secs(10);
 const RETRY: Duration = Duration::from_secs(30);
 const REFRESH: Duration = Duration::from_secs(600);
 
-async fn fetch(address: &str, host: &str, path: &str) -> Result<Vec<u8>> {
-    let exchange = async {
-        let mut stream = TcpStream::connect(address).await.map_err(|source| Error::Connect {
-            what: "node HTTP",
-            address: address.to_owned(),
+fn client() -> Result<reqwest::Client> {
+    reqwest::Client::builder()
+        .connect_timeout(TIMEOUT)
+        .timeout(TIMEOUT)
+        .build()
+        .map_err(|source| Error::HttpRequest {
+            url: String::new(),
             source,
-        })?;
-        let request = format!("GET {path} HTTP/1.1\r\nHost: {host}\r\nX-MC: 1\r\nConnection: close\r\n\r\n");
-        stream.write_all(request.as_bytes()).await?;
-        let mut raw = Vec::new();
-        stream.read_to_end(&mut raw).await?;
-        Ok(raw)
-    };
-    tokio::time::timeout(TIMEOUT, exchange)
-        .await
-        .map_err(|_| Error::Invalid {
-            what: "node HTTP",
-            input: format!("{address}{path}"),
-            reason: "timed out".into(),
-        })?
+        })
 }
 
-async fn getparam(address: &str, host: &str, name: &str) -> Result<String> {
-    let raw = fetch(address, host, &format!("/getparam/?{name}")).await?;
-    parse::getparam(&raw, name)
+async fn getparam(client: &reqwest::Client, base: &str, name: &str) -> Result<String> {
+    let url = format!("{base}/getparam/?{name}");
+    let wrap = |source| Error::HttpRequest {
+        url: url.clone(),
+        source,
+    };
+    let response = client.get(&url).header("X-MC", "1").send().await.map_err(wrap)?;
+    let status = response.status();
+    if !status.is_success() {
+        return Err(Error::HttpStatus {
+            url,
+            status: status.as_u16(),
+        });
+    }
+    let body = response.bytes().await.map_err(wrap)?;
+    parse::getparam(&body, name)
 }
 
 fn own_node(call: &str, lat: &str, lon: &str, alt: &str, setgrc: &str) -> Result<OwnNode> {
@@ -54,19 +54,33 @@ fn own_node(call: &str, lat: &str, lon: &str, alt: &str, setgrc: &str) -> Result
     })
 }
 
-async fn read_own_node(address: &str, host: &str) -> Result<OwnNode> {
-    let call = getparam(address, host, "setcall").await?;
-    let lat = getparam(address, host, "setlat").await?;
-    let lon = getparam(address, host, "setlon").await?;
-    let alt = getparam(address, host, "setalt").await?;
-    let groups = getparam(address, host, "setgrc").await?;
+async fn read_own_node(client: &reqwest::Client, base: &str) -> Result<OwnNode> {
+    let call = getparam(client, base, "setcall").await?;
+    let lat = getparam(client, base, "setlat").await?;
+    let lon = getparam(client, base, "setlon").await?;
+    let alt = getparam(client, base, "setalt").await?;
+    let groups = getparam(client, base, "setgrc").await?;
     own_node(&call, &lat, &lon, &alt, &groups)
 }
 
+fn base_url(host: &str, port: u16) -> String {
+    match host.contains(':') {
+        true => format!("http://[{host}]:{port}"),
+        false => format!("http://{host}:{port}"),
+    }
+}
+
 pub(crate) async fn run(host: String, port: u16, out: mpsc::Sender<Observation>) {
-    let address = format!("{host}:{port}");
+    let client = match client() {
+        Ok(c) => c,
+        Err(e) => {
+            tracing::error!("cannot read the own node: {e}");
+            return;
+        }
+    };
+    let base = base_url(&host, port);
     while !out.is_closed() {
-        let delay = match read_own_node(&address, &host).await {
+        let delay = match read_own_node(&client, &base).await {
             Ok(own) => {
                 tracing::info!("own node is {} at {:?}", own.call, own.position);
                 if out.send(Observation::Own(own)).await.is_err() {
@@ -100,6 +114,54 @@ mod tests {
                 alt_m: Some(13.0)
             })
         );
+    }
+
+    #[tokio::test]
+    async fn request_reaches_the_node_as_http_1_1() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let node = tokio::spawn(async move {
+            let (mut s, _) = listener.accept().await.unwrap();
+            let mut buf = vec![0u8; 1024];
+            let n = s.read(&mut buf).await.unwrap();
+            s.write_all(include_bytes!("../../tests/fixtures/getparam_setcall.http"))
+                .await
+                .unwrap();
+            String::from_utf8_lossy(&buf[..n]).into_owned()
+        });
+        let value = getparam(&client().unwrap(), &base_url("127.0.0.1", port), "setcall")
+            .await
+            .unwrap();
+        assert_eq!(value, "QA0OWN-11");
+        let request = node.await.unwrap();
+        assert!(request.starts_with("GET /getparam/?setcall HTTP/1.1\r\n"), "{request}");
+        assert!(request.to_ascii_lowercase().contains("\r\nx-mc: 1\r\n"), "{request}");
+    }
+
+    #[tokio::test]
+    async fn error_status_is_an_error() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        tokio::spawn(async move {
+            let (mut s, _) = listener.accept().await.unwrap();
+            let mut buf = vec![0u8; 1024];
+            let _ = s.read(&mut buf).await.unwrap();
+            s.write_all(b"HTTP/1.1 503 Busy\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+                .await
+                .unwrap();
+        });
+        let err = getparam(&client().unwrap(), &base_url("127.0.0.1", port), "setcall")
+            .await
+            .unwrap_err();
+        assert!(matches!(err, Error::HttpStatus { status: 503, .. }), "{err}");
+    }
+
+    #[test]
+    fn base_urls() {
+        assert_eq!(base_url("node.lan", 80), "http://node.lan:80");
+        assert_eq!(base_url("::1", 8080), "http://[::1]:8080");
     }
 
     #[test]

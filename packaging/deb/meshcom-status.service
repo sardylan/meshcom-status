@@ -12,6 +12,8 @@ ExecStart=/usr/bin/meshcom-status --config /etc/meshcom-status/meshcom-status.to
 TimeoutStopSec=15
 Restart=on-failure
 RestartSec=10s
+LogsDirectory=meshcom-status
+LogsDirectoryMode=0750
 
 CapabilityBoundingSet=
 AmbientCapabilities=
