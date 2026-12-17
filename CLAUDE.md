@@ -65,6 +65,7 @@ in [`README.md`](README.md).
 | `src/logging/`         | `tracing` outputs: stdout, file, syslog (`syslog.rs`, RFC 5424 on its own thread), access log; `START`/`STOP` under target `lifecycle` |
 | `src/clock.rs`         | pure time formatting                                                 |
 | `src/frame.rs`         | `Frame`/`Observation` shared by the sources, callsign/path/HEY parsing |
+| `src/control.rs`       | control frames: `{CET}`/`{SET}`/`{MCP}` tags, `{CET}` time — pure    |
 | `src/aprs.rs`          | APRS position: uncompressed and compressed (base-91, GGA altitude)   |
 | `src/console/`         | source: net console `RX_FRAME` lines and the raw MeshCom frame       |
 | `src/kiss/`            | source: KISS deframer, AX.25, RxMeta/SrcInfo assembly                |
@@ -94,6 +95,9 @@ in [`README.md`](README.md).
   the node's own reception when it measured the signal. HEY payloads (`R<n>;hw,rssi,snr;…`) carry
   the signal of every hop, measured by the hop's receiver.
 - The firmware's `/getparam/` only answers when the request line says `HTTP/1.1`.
+- A text frame whose text starts with `{CET}`, `{SET}`, `{MCP}` or `{mcp}` is a control frame
+  (kind `control`), not chat: the firmware never forwards it as text. `{CET}YYYY-MM-DD hh:mm:ss`
+  is a time beacon in UTC, despite the name.
 
 ## Documentation
 

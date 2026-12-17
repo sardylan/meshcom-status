@@ -76,7 +76,8 @@ const STATS_TIMELINE: &str = "\
         coalesce(sum(c.n) FILTER (WHERE c.kind = 'message'), 0)::int8 AS message, \
         coalesce(sum(c.n) FILTER (WHERE c.kind = 'position'), 0)::int8 AS position, \
         coalesce(sum(c.n) FILTER (WHERE c.kind = 'hey'), 0)::int8 AS hey, \
-        coalesce(sum(c.n) FILTER (WHERE c.kind NOT IN ('message', 'position', 'hey')), 0)::int8 AS other \
+        coalesce(sum(c.n) FILTER (WHERE c.kind = 'control'), 0)::int8 AS control, \
+        coalesce(sum(c.n) FILTER (WHERE c.kind NOT IN ('message', 'position', 'hey', 'control')), 0)::int8 AS other \
     FROM buckets b LEFT JOIN counted c ON c.local = b.local \
     GROUP BY b.local ORDER BY b.local";
 

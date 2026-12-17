@@ -141,7 +141,7 @@ pub(super) fn columns(frame: &Frame) -> Columns {
         type_char: None,
     };
     match &frame.payload {
-        Payload::Message { dest, text } => Columns {
+        Payload::Message { dest, text } | Payload::Control { dest, text } => Columns {
             dest: Some(dest.clone()),
             text: Some(text.clone()),
             ..base
@@ -176,6 +176,10 @@ pub(super) fn columns(frame: &Frame) -> Columns {
 fn payload(row: &ReceptionRow) -> Result<Payload> {
     match Kind::parse(&row.kind)? {
         Kind::Message => Ok(Payload::Message {
+            dest: row.dest.clone().unwrap_or_default(),
+            text: row.text.clone().unwrap_or_default(),
+        }),
+        Kind::Control => Ok(Payload::Control {
             dest: row.dest.clone().unwrap_or_default(),
             text: row.text.clone().unwrap_or_default(),
         }),
@@ -258,6 +262,7 @@ pub(super) struct TimelineRow {
     pub(super) message: i64,
     pub(super) position: i64,
     pub(super) hey: i64,
+    pub(super) control: i64,
     pub(super) other: i64,
 }
 
@@ -310,6 +315,7 @@ pub(super) fn stats(r: StatsRows) -> Stats {
                         message: stats::count(t.message),
                         position: stats::count(t.position),
                         hey: stats::count(t.hey),
+                        control: stats::count(t.control),
                         other: stats::count(t.other),
                     },
                 })
@@ -519,6 +525,7 @@ mod tests {
                     message: 2,
                     position: 1,
                     hey: 0,
+                    control: 0,
                     other: 0,
                 },
                 TimelineRow {
@@ -526,6 +533,7 @@ mod tests {
                     message: 0,
                     position: 0,
                     hey: 0,
+                    control: 0,
                     other: 0,
                 },
             ],

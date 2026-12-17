@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { DEFAULT_CONFIG, pageConfig } from './config';
-import { ago, highlight, qrzUrl, snrColor, SNR_COLORS } from './format';
+import { ago, controlSummary, highlight, qrzUrl, snrColor, SNR_COLORS } from './format';
 import { along, bearing, geodesic, wheelPixels, wheelStep, type LonLat } from './geo';
 import { basePaint } from '../components/MapPane';
 import { CHAT_SEARCH_FIELDS, DEFAULT_AUTO_ZOOM, DEFAULT_OVERLAYS, parseSettings } from './settings';
@@ -66,6 +66,19 @@ describe('format', () => {
     expect(snrColor(null)).toBe(SNR_COLORS.none);
     expect(snrColor(10)).toBe(SNR_COLORS.great);
     expect(snrColor(-20)).toBe(SNR_COLORS.bad);
+  });
+});
+
+describe('control frames', () => {
+  const local = () => 'L';
+  it('shows a time beacon in UTC and local time', () => {
+    expect(controlSummary({ tag: 'CET', time: '2026-12-16T23:33:35Z' }, '{CET}2026-12-16 23:33:35', local)).toBe('time beacon · 2026-12-16 23:33:35 UTC (L local)');
+    expect(controlSummary({ tag: 'CET', time: null }, '{CET}bad', local)).toBe('time beacon · {CET}bad');
+  });
+  it('names the other tags', () => {
+    expect(controlSummary({ tag: 'SET', time: null }, '{SET}3', local)).toBe('hop settings · {SET}3');
+    expect(controlSummary({ tag: 'MCP', time: null }, '{MCP}x', local)).toBe('remote command · {MCP}x');
+    expect(controlSummary(undefined, 'x', local)).toBe('x');
   });
 });
 

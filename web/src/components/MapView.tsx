@@ -16,7 +16,7 @@ export interface Selection {
   fit: boolean;
 }
 
-const noKinds = () => ({ message: 0, position: 0, hey: 0, other: 0 });
+const noKinds = () => ({ message: 0, position: 0, hey: 0, control: 0, other: 0 });
 
 function framePath(f: FrameView): PathView {
   return {

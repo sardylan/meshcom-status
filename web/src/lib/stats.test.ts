@@ -24,7 +24,7 @@ describe('stats helpers', () => {
     expect(percent(1, 3)).toBe('33%');
     expect(percent(1, 1000)).toBe('<1%');
     expect(percent(0, 0)).toBe('—');
-    expect(kindTotal({ message: 1, position: 2, hey: 3, other: 4 })).toBe(10);
+    expect(kindTotal({ message: 1, position: 2, hey: 3, control: 5, other: 4 })).toBe(15);
     expect([0, 1, 4].map((h) => hopsLabel({ hops: h, or_more: h === 4 }))).toEqual(['direct', '1', '4+']);
   });
 

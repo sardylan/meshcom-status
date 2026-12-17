@@ -1,3 +1,5 @@
+import type { ControlView } from './types';
+
 export function ago(iso: string | null | undefined, now: number = Date.now()): string {
   if (!iso) return '—';
   const s = Math.max(0, Math.round((now - Date.parse(iso)) / 1000));
@@ -31,7 +33,22 @@ export function snrColor(snr: number | null | undefined): string {
   return SNR_COLORS.bad;
 }
 
-export const KIND_LABEL: Record<string, string> = { message: 'MSG', position: 'POS', hey: 'HEY', other: '…' };
+export const KIND_LABEL: Record<string, string> = { message: 'MSG', position: 'POS', hey: 'HEY', control: 'CTL', other: '…' };
+
+const utcStamp = (iso: string): string => iso.replace('T', ' ').replace(/Z$/, ' UTC');
+
+export function controlSummary(control: ControlView | undefined, text: string, local: (iso: string) => string = clock): string {
+  switch (control?.tag) {
+    case 'CET':
+      return control.time ? `time beacon · ${utcStamp(control.time)} (${local(control.time)} local)` : `time beacon · ${text}`;
+    case 'SET':
+      return `hop settings · ${text}`;
+    case 'MCP':
+      return `remote command · ${text}`;
+    default:
+      return text;
+  }
+}
 
 export const pathKey = (calls: string[]): string => calls.join('>');
 export const linkKey = (from: string, to: string): string => `${from}\u0000${to}`;

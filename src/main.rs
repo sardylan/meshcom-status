@@ -4,6 +4,7 @@ mod chat;
 mod clock;
 mod config;
 mod console;
+mod control;
 mod errors;
 mod frame;
 mod graph;

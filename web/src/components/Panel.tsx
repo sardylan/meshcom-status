@@ -144,6 +144,10 @@ function Legend() {
           <span className="badge k-hey">HEY</span>HEY beacon, with the signal of each hop
         </li>
         <li>
+          <span className="badge k-control">CTL</span>control frame, not chat: {'{CET}'} time beacon (the time is UTC, despite the name), {'{SET}'} hop settings,{' '}
+          {'{MCP}'} remote command
+        </li>
+        <li>
           <span className="badge k-other">…</span>anything else
         </li>
         <li>

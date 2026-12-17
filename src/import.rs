@@ -88,6 +88,10 @@ fn payload(f: &ImportFrame) -> Result<Payload> {
             dest: f.dest.clone().unwrap_or_default(),
             text: f.text.clone().unwrap_or_default(),
         },
+        Kind::Control => Payload::Control {
+            dest: f.dest.clone().unwrap_or_default(),
+            text: f.text.clone().unwrap_or_default(),
+        },
         Kind::Position => Payload::Position(f.position.ok_or_else(|| Error::Invalid {
             what: "imported position frame",
             input: f.received_at.clone(),

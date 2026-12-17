@@ -84,6 +84,7 @@ pub(crate) fn add_kind(mut k: KindCounts, kind: &str, n: u64) -> KindCounts {
         "message" => k.message += n,
         "position" => k.position += n,
         "hey" => k.hey += n,
+        "control" => k.control += n,
         _ => k.other += n,
     }
     k
@@ -211,7 +212,7 @@ mod tests {
 
     #[test]
     fn kinds_add_up() {
-        let k = [("message", 2), ("hey", 1), ("weird", 3), ("other", 1)]
+        let k = [("message", 2), ("hey", 1), ("control", 5), ("weird", 3), ("other", 1)]
             .into_iter()
             .fold(KindCounts::default(), |k, (kind, n)| add_kind(k, kind, n));
         assert_eq!(
@@ -220,6 +221,7 @@ mod tests {
                 message: 2,
                 position: 0,
                 hey: 1,
+                control: 5,
                 other: 4
             }
         );

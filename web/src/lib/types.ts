@@ -1,5 +1,5 @@
-export type Kind = 'message' | 'position' | 'hey' | 'other';
-export const KINDS: Kind[] = ['message', 'position', 'hey', 'other'];
+export type Kind = 'message' | 'position' | 'hey' | 'control' | 'other';
+export const KINDS: Kind[] = ['message', 'position', 'hey', 'control', 'other'];
 
 export interface Position {
   lat: number;
@@ -39,6 +39,7 @@ export interface KindsView {
   message: number;
   position: number;
   hey: number;
+  control: number;
   other: number;
 }
 
@@ -71,6 +72,14 @@ export interface FrameView {
   neighbours?: number;
   hops?: { hw: number; rssi: number; snr: number }[];
   type_char?: string;
+  control?: ControlView;
+}
+
+export type ControlTag = 'CET' | 'SET' | 'MCP';
+
+export interface ControlView {
+  tag: ControlTag;
+  time: string | null;
 }
 
 export interface ViewChoice {

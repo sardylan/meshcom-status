@@ -4,6 +4,7 @@ use uuid::Uuid;
 use crate::aprs::Position;
 use crate::chat::{self, ChatMessage, Search, Target, TargetInfo};
 use crate::clock;
+use crate::control;
 use crate::errors::Result;
 use crate::frame::{Payload, Reception};
 use crate::graph::{self, KindCounts, Link, Node, Route};
@@ -70,6 +71,7 @@ pub(crate) struct KindsView {
     message: u64,
     position: u64,
     hey: u64,
+    control: u64,
     other: u64,
 }
 
@@ -96,24 +98,13 @@ pub(crate) fn path_view(r: Route) -> PathView {
             signal_seen: hop.map(|h| clock::rfc3339_secs(h.seen)),
         })
         .collect();
-    let KindCounts {
-        message,
-        position,
-        hey,
-        other,
-    } = r.kinds;
     PathView {
         calls: r.calls,
         count: r.count,
         first_seen: clock::rfc3339_secs(r.first_seen),
         last_seen: clock::rfc3339_secs(r.last_seen),
         hops,
-        kinds: KindsView {
-            message,
-            position,
-            hey,
-            other,
-        },
+        kinds: kinds_view(r.kinds),
     }
 }
 
@@ -122,6 +113,7 @@ fn kinds_view(k: KindCounts) -> KindsView {
         message: k.message,
         position: k.position,
         hey: k.hey,
+        control: k.control,
         other: k.other,
     }
 }
@@ -272,6 +264,21 @@ pub(crate) struct FrameView {
     hops: Option<Vec<HopView>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     type_char: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    control: Option<ControlView>,
+}
+
+#[derive(Debug, Serialize, PartialEq)]
+pub(crate) struct ControlView {
+    tag: &'static str,
+    time: Option<String>,
+}
+
+fn control_view(text: &str) -> Option<ControlView> {
+    control::tag(text).map(|tag| ControlView {
+        tag: tag.as_str(),
+        time: control::beacon_time(text).map(clock::rfc3339_secs),
+    })
 }
 
 pub(crate) fn frame_view(r: Reception) -> FrameView {
@@ -296,9 +303,16 @@ pub(crate) fn frame_view(r: Reception) -> FrameView {
         neighbours: None,
         hops: None,
         type_char: None,
+        control: None,
     };
     match f.payload {
         Payload::Message { dest, text } => FrameView {
+            dest: Some(dest),
+            text: Some(text),
+            ..base
+        },
+        Payload::Control { dest, text } => FrameView {
+            control: control_view(&text),
             dest: Some(dest),
             text: Some(text),
             ..base
@@ -737,6 +751,27 @@ mod tests {
     }
 
     #[test]
+    fn control_frame_json() {
+        let view = |text: &str| {
+            serde_json::to_value(frame_view(reception(
+                1,
+                Payload::Control {
+                    dest: "*".into(),
+                    text: text.into(),
+                },
+            )))
+            .unwrap()
+        };
+        let beacon = view("{CET}2026-12-16 23:33:35");
+        assert_eq!(beacon["kind"], "control");
+        assert_eq!(beacon["dest"], "*");
+        assert_eq!(beacon["text"], "{CET}2026-12-16 23:33:35");
+        assert_eq!(beacon["control"], json!({"tag":"CET","time":"2026-12-16T23:33:35Z"}));
+        assert_eq!(view("{SET}3")["control"], json!({"tag":"SET","time":null}));
+        assert_eq!(view("{mcp}1")["control"], json!({"tag":"MCP","time":null}));
+    }
+
+    #[test]
     fn message_and_other_frame_json() {
         let m = serde_json::to_value(frame_view(reception(
             1,
@@ -783,6 +818,7 @@ mod tests {
                 message: 0,
                 position: 1,
                 hey: 2,
+                control: 0,
                 other: 0,
             },
         };
@@ -791,7 +827,7 @@ mod tests {
             json!({"calls":["BRV","ECH","OWN"],"count":3,"first_seen":"2026-11-13T10:15:03Z","last_seen":"2026-11-13T10:15:03Z",
                    "hops":[{"from":"BRV","to":"ECH","rssi":null,"snr":null,"signal_seen":null},
                            {"from":"ECH","to":"OWN","rssi":-137,"snr":-19,"signal_seen":"2026-11-13T10:15:03Z"}],
-                   "kinds":{"message":0,"position":1,"hey":2,"other":0}})
+                   "kinds":{"message":0,"position":1,"hey":2,"control":0,"other":0}})
         );
     }
 
@@ -802,7 +838,7 @@ mod tests {
         assert_eq!(v["type"], "snapshot");
         assert_eq!(
             v["view"],
-            json!({"limit":30,"kinds":["message","position","hey","other"],"copies":true})
+            json!({"limit":30,"kinds":["message","position","hey","control","other"],"copies":true})
         );
         assert_eq!(v["frames"].as_array().unwrap().len(), 2);
         assert_eq!(v["links"].as_array().unwrap().len(), 2);

@@ -1,6 +1,7 @@
 use uuid::Uuid;
 
 use crate::aprs::{self, Position};
+use crate::control;
 use crate::errors::{Error, Result};
 
 pub(crate) type Call = String;
@@ -28,6 +29,10 @@ pub(crate) enum Payload {
         neighbours: Option<u32>,
         hops: Vec<HopReport>,
     },
+    Control {
+        dest: String,
+        text: String,
+    },
     Other {
         kind: char,
         text: String,
@@ -39,17 +44,19 @@ pub(crate) enum Kind {
     Message,
     Position,
     Hey,
+    Control,
     Other,
 }
 
 impl Kind {
-    pub(crate) const ALL: [Kind; 4] = [Kind::Message, Kind::Position, Kind::Hey, Kind::Other];
+    pub(crate) const ALL: [Kind; 5] = [Kind::Message, Kind::Position, Kind::Hey, Kind::Control, Kind::Other];
 
     pub(crate) fn as_str(self) -> &'static str {
         match self {
             Kind::Message => "message",
             Kind::Position => "position",
             Kind::Hey => "hey",
+            Kind::Control => "control",
             Kind::Other => "other",
         }
     }
@@ -61,7 +68,7 @@ impl Kind {
             .ok_or_else(|| Error::Invalid {
                 what: "frame kind",
                 input: s.to_owned(),
-                reason: "expected message, position, hey or other".into(),
+                reason: "expected message, position, hey, control or other".into(),
             })
     }
 }
@@ -72,6 +79,7 @@ impl Payload {
             Payload::Message { .. } => Kind::Message,
             Payload::Position(_) => Kind::Position,
             Payload::Hey { .. } => Kind::Hey,
+            Payload::Control { .. } => Kind::Control,
             Payload::Other { .. } => Kind::Other,
         }
     }
@@ -208,6 +216,10 @@ pub(crate) fn info(type_char: char, dest: &str, body: &str) -> Payload {
     };
     match type_char {
         '!' | '=' => aprs::position(body).map(Payload::Position).unwrap_or_else(|_| other()),
+        ':' if control::tag(body).is_some() => Payload::Control {
+            dest: dest.trim().to_owned(),
+            text: body.to_owned(),
+        },
         ':' => Payload::Message {
             dest: dest.trim().to_owned(),
             text: body.to_owned(),
@@ -314,6 +326,14 @@ mod tests {
                 text: "hi".into()
             }
         );
+        assert_eq!(
+            info(':', "*", "{CET}2026-12-16 23:33:35"),
+            Payload::Control {
+                dest: "*".into(),
+                text: "{CET}2026-12-16 23:33:35".into()
+            }
+        );
+        assert!(matches!(info(':', "*", "a {CET}"), Payload::Message { .. }));
         assert!(matches!(info('@', "HG", "R7;"), Payload::Hey { .. }));
         assert_eq!(
             info('T', "", "x"),

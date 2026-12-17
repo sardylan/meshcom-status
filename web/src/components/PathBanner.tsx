@@ -1,6 +1,6 @@
 import { Fragment } from 'react';
 
-import { ago, clock, KIND_LABEL, pathKey, signalText, snrColor } from '../lib/format';
+import { ago, clock, controlSummary, KIND_LABEL, pathKey, signalText, snrColor } from '../lib/format';
 import { useLive } from '../lib/live';
 import { pathsThrough } from '../lib/mapdata';
 import type { FrameView, KindsView, NodeView, PathView } from '../lib/types';
@@ -36,7 +36,7 @@ function Kinds({ kinds }: { kinds: KindsView }) {
 }
 
 export function FrameTitle({ f }: { f: FrameView }) {
-  if (f.kind !== 'message') return <Call call={f.origin} />;
+  if (f.kind !== 'message' && f.kind !== 'control') return <Call call={f.origin} />;
   const dest = f.dest === '' || f.dest === '*' || f.dest == null ? 'all' : f.dest;
   return (
     <>
@@ -53,6 +53,8 @@ export function frameSummary(f: FrameView): string {
       const p = f.position;
       return p ? `${p.lat.toFixed(4)}, ${p.lon.toFixed(4)}${p.alt_m != null ? ` · ${p.alt_m} m` : ''}` : '';
     }
+    case 'control':
+      return controlSummary(f.control, f.text ?? '');
     case 'hey':
       return `HEY beacon${f.neighbours != null ? ` · reports ${f.neighbours} neighbours` : ''}`;
     default:

@@ -21,7 +21,7 @@ const link = (from: string, to: string, snr: number | null): LinkView => ({
 });
 
 const path = (calls: string[], last: string): PathView => ({
-  calls, count: 1, first_seen: last, last_seen: last, hops: [], kinds: { message: 0, position: 0, hey: 0, other: 0 },
+  calls, count: 1, first_seen: last, last_seen: last, hops: [], kinds: { message: 0, position: 0, hey: 0, control: 0, other: 0 },
 });
 
 describe('map data', () => {

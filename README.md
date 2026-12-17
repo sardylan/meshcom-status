@@ -8,8 +8,8 @@ Status server for a [MeshCom](https://icssw.org/meshcom/) network. It connects t
 node, reads every frame the node receives, stores it in PostgreSQL, and shows on a live map
 **which nodes hear which**:
 nodes with their callsign, and geodesic lines with an arrow from the transmitter to the receiver.
-A live **Traffic** list shows every received frame: text messages, position beacons, HEY beacons
-and anything else. A **Chat** view shows the text messages as conversations, and a **Stats** view
+A live **Traffic** list shows every received frame: text messages, position beacons, HEY beacons,
+control frames and anything else. A **Chat** view shows the text messages as conversations, and a **Stats** view
 charts the network's activity.
 
 The page has three views, switched from the top bar: **Map**, **Chat** and **Stats**. The top bar
@@ -183,7 +183,7 @@ Display settings (the "last N" value, the filters, the open tab, the map positio
 saved in the browser's local storage and restored when the page opens; they are per browser and
 never hold data.
 
-Changing the selector or a filter (MSG / POS / HEY / other, copies) asks the server for a new
+Changing the selector or a filter (MSG / POS / HEY / CTL / other, copies) asks the server for a new
 window: the list and the map change together. N counts only the frames that pass the filters
 (e.g. "last 30 HEY beacons"). New frames slide into the window live.
 
@@ -192,7 +192,11 @@ window: the list and the map change together. N counts only the frames that pass
 The side panel lists the frames of the window, newest first:
 
 - **MSG** text messages (direct, group, broadcast), **POS** position beacons, **HEY** beacons
-  with the signal of each hop, and **…** anything else, with its raw text.
+  with the signal of each hop, **CTL** control frames, and **…** anything else, with its raw text.
+- Control frames are text frames whose text starts with a firmware tag: `{CET}` time beacons
+  (nodes without GPS or NTP set their clock from them; the time is UTC, despite the name, and is
+  shown in UTC and local time), `{SET}` hop settings, `{MCP}` remote commands. Nodes never
+  forward them as text. They are not chat: the Chat view and the message counts leave them out.
 - The same frame received again through another path is marked **copy 2**, **copy 3**, ... (by
   MeshCom message ID, within an hour).
 - Each new frame briefly draws its path on the map. Clicking a frame keeps its path drawn,
@@ -227,7 +231,7 @@ Enabling KISS together with the net console counts each frame twice. See
 | `GET /api/public/v1/ws`         | WebSocket, see below                                        |
 
 `frames`, `links` and `paths` take the window as query parameters: `limit` (a number or `all`,
-default 30), `kinds` (comma-separated `message,position,hey,other`, default all) and `copies`
+default 30), `kinds` (comma-separated `message,position,hey,control,other`, default all) and `copies`
 (`true`/`false`, default `true`). A bad value is answered with `422` and a Problem Details body.
 
 WebSocket:

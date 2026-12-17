@@ -35,6 +35,7 @@ pub(crate) struct KindCounts {
     pub(crate) message: u64,
     pub(crate) position: u64,
     pub(crate) hey: u64,
+    pub(crate) control: u64,
     pub(crate) other: u64,
 }
 
@@ -44,6 +45,7 @@ impl KindCounts {
             Payload::Message { .. } => self.message += 1,
             Payload::Position(_) => self.position += 1,
             Payload::Hey { .. } => self.hey += 1,
+            Payload::Control { .. } => self.control += 1,
             Payload::Other { .. } => self.other += 1,
         }
     }

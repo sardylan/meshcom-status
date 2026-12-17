@@ -35,7 +35,7 @@ export interface StatsBody {
   chat: Ranked[];
 }
 
-export const KIND_NAMES: Record<Kind, string> = { message: 'Messages', position: 'Positions', hey: 'HEY beacons', other: 'Other' };
+export const KIND_NAMES: Record<Kind, string> = { message: 'Messages', position: 'Positions', hey: 'HEY beacons', control: 'Control', other: 'Other' };
 
 export const isStatsRange = (v: unknown): v is StatsRange => STATS_RANGES.includes(v as StatsRange);
 
@@ -58,7 +58,7 @@ export function bucketLabel(iso: string, bucket: 'hour' | 'day', long = false, w
   return withDay ? `${d.toLocaleDateString([], { weekday: 'short' })} ${time}` : time;
 }
 
-export const kindTotal = (k: KindsView): number => k.message + k.position + k.hey + k.other;
+export const kindTotal = (k: KindsView): number => k.message + k.position + k.hey + k.control + k.other;
 
 export function percent(n: number, total: number): string {
   if (total <= 0) return '—';
