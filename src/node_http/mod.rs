@@ -19,10 +19,7 @@ fn client() -> Result<reqwest::Client> {
         .connect_timeout(TIMEOUT)
         .timeout(TIMEOUT)
         .build()
-        .map_err(|source| Error::HttpRequest {
-            url: String::new(),
-            source,
-        })
+        .map_err(Error::HttpClient)
 }
 
 async fn getparam(client: &reqwest::Client, base: &str, name: &str) -> Result<String> {

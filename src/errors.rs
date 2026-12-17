@@ -58,6 +58,7 @@ pub(crate) enum Error {
         source: tokio_rustls::rustls::pki_types::pem::Error,
     },
     Tls(tokio_rustls::rustls::Error),
+    HttpClient(reqwest::Error),
     HttpRequest {
         url: String,
         source: reqwest::Error,
@@ -116,6 +117,7 @@ impl fmt::Display for Error {
                 write!(f, "cannot read TLS file {}: {source}", path.display())
             }
             Error::Tls(e) => write!(f, "invalid TLS configuration: {e}"),
+            Error::HttpClient(e) => write!(f, "cannot create the HTTP client: {e}"),
             Error::HttpRequest { url, source } => write!(f, "request to {url} failed: {source}"),
             Error::HttpStatus { url, status } => write!(f, "request to {url} answered with status {status}"),
             Error::ConfigInvalid {
@@ -158,6 +160,7 @@ impl std::error::Error for Error {
             Error::LogFile { source, .. } => Some(source),
             Error::Certificate { source, .. } => Some(source),
             Error::Tls(e) => Some(e),
+            Error::HttpClient(e) => Some(e),
             Error::HttpRequest { source, .. } => Some(source),
             Error::HttpStatus { .. } | Error::ConfigInvalid { .. } | Error::Invalid { .. } => None,
         }
@@ -295,6 +298,7 @@ mod tests {
                 source: tokio_rustls::rustls::pki_types::pem::Error::NoItemsFound,
             },
             Error::Tls(tokio_rustls::rustls::Error::General("x".into())),
+            Error::HttpClient(reqwest::Client::new().get("not a url").build().unwrap_err()),
             Error::HttpRequest {
                 url: "x".into(),
                 source: reqwest::Client::new().get("not a url").build().unwrap_err(),
