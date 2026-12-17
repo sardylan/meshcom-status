@@ -69,8 +69,14 @@ fn json<T: Serialize>(value: &T) -> Result<Response> {
     Ok(([(header::CONTENT_TYPE, "application/json")], body).into_response())
 }
 
-async fn health() -> StatusCode {
-    StatusCode::NO_CONTENT
+async fn health(State(s): State<AppState>) -> StatusCode {
+    match s.hub.check().await {
+        Ok(()) => StatusCode::NO_CONTENT,
+        Err(e) => {
+            tracing::warn!("health check failed: {e}");
+            StatusCode::INTERNAL_SERVER_ERROR
+        }
+    }
 }
 
 async fn index(State(s): State<AppState>, headers: HeaderMap) -> Response {
@@ -80,6 +86,12 @@ async fn index(State(s): State<AppState>, headers: HeaderMap) -> Response {
 async fn nodes(State(s): State<AppState>) -> Result<Response> {
     json(&api::NodesBody {
         nodes: s.hub.nodes().into_iter().map(api::node_view).collect(),
+    })
+}
+
+async fn connections(State(s): State<AppState>) -> Result<Response> {
+    json(&api::ConnectionsBody {
+        connections: api::connection_views(&s.hub.connections()),
     })
 }
 
@@ -337,6 +349,7 @@ async fn access_log(State(client): State<ClientAddress>, request: Request, next:
 fn router(state: AppState, api_prefix: &str) -> Router {
     let api = Router::new()
         .route("/public/v1/nodes", get(nodes))
+        .route("/public/v1/connections", get(connections))
         .route("/public/v1/links", get(links))
         .route("/public/v1/paths", get(paths))
         .route("/public/v1/frames", get(frames))

@@ -1,4 +1,4 @@
-import type { ControlView, FrameHeader, PositionReport, Route } from './types';
+import type { ConnectionSource, ConnectionView, ControlView, FrameHeader, PositionReport, Route } from './types';
 
 export function ago(iso: string | null | undefined, now: number = Date.now()): string {
   if (!iso) return '—';
@@ -122,4 +122,21 @@ export function highlight(text: string, query: string): { text: string; match: b
   }
   if (at < text.length || parts.length === 0) parts.push({ text: text.slice(at), match: false });
   return parts;
+}
+
+export type NodeState = 'unknown' | 'none' | 'online' | 'partial' | 'offline';
+
+export function nodeState(connections: ConnectionView[] | null): NodeState {
+  if (connections === null) return 'unknown';
+  if (connections.length === 0) return 'none';
+  const up = connections.filter((c) => c.connected).length;
+  return up === connections.length ? 'online' : up === 0 ? 'offline' : 'partial';
+}
+
+export const SOURCE_LABEL: Record<ConnectionSource, string> = { http: 'HTTP interface', console: 'net console', kiss: 'KISS' };
+
+export function connectionsText(connections: ConnectionView[] | null): string {
+  if (connections === null) return 'Connection to the node: unknown';
+  if (connections.length === 0) return 'No node configured';
+  return ['Connection to the node', ...connections.map((c) => `${SOURCE_LABEL[c.source]}: ${c.connected ? 'connected' : 'not connected'}`)].join('\n');
 }

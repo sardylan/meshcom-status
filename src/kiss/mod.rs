@@ -6,6 +6,7 @@ use tokio::io::AsyncReadExt;
 use tokio::net::TcpStream;
 use tokio::sync::mpsc;
 
+use crate::connection::Connection;
 use crate::errors::{Error, Result};
 use crate::frame::{Frame, Observation};
 use crate::retry;
@@ -21,13 +22,14 @@ async fn send_all(out: &mpsc::Sender<Observation>, frames: Vec<Frame>) -> bool {
     true
 }
 
-async fn read_kiss(address: &str, out: &mpsc::Sender<Observation>) -> Result<()> {
+async fn read_kiss(address: &str, out: &mpsc::Sender<Observation>, link: &Connection) -> Result<()> {
     let mut stream = TcpStream::connect(address).await.map_err(|source| Error::Connect {
         what: "KISS port",
         address: address.to_owned(),
         source,
     })?;
     tracing::info!("KISS connected to {address}");
+    let _open = link.open();
     let mut deframer = parse::Deframer::default();
     let mut assembler = parse::Assembler::default();
     let mut buf = [0u8; 2048];
@@ -54,12 +56,12 @@ async fn read_kiss(address: &str, out: &mpsc::Sender<Observation>) -> Result<()>
     }
 }
 
-pub(crate) async fn run(host: String, port: u16, out: mpsc::Sender<Observation>) {
+pub(crate) async fn run(host: String, port: u16, out: mpsc::Sender<Observation>, link: Connection) {
     let address = format!("{host}:{port}");
     let mut delay = retry::MIN;
     while !out.is_closed() {
         let started = Instant::now();
-        let result = read_kiss(&address, &out).await;
+        let result = read_kiss(&address, &out, &link).await;
         delay = retry::next(delay, started.elapsed());
         match result {
             Ok(()) => tracing::warn!(

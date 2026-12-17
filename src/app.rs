@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 use std::path::Path;
 use std::sync::{Arc, PoisonError, RwLock};
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 
 use tokio::sync::{broadcast, mpsc, watch};
 
@@ -9,6 +9,7 @@ use uuid::Uuid;
 
 use crate::chat::{ChatMessage, Search, Target, TargetInfo};
 use crate::config::Config;
+use crate::connection::{Connections, Source, State};
 use crate::errors::{Error, Result};
 use crate::frame::{Call, Observation, Reception};
 use crate::graph::{Node, Nodes};
@@ -28,16 +29,36 @@ pub(crate) struct Hub {
     groups: RwLock<Vec<String>>,
     store: Store,
     events: broadcast::Sender<Event>,
+    connections: Connections,
 }
 
 impl Hub {
-    fn new(store: Store, nodes: Nodes) -> Hub {
+    fn new(store: Store, nodes: Nodes, connections: Connections) -> Hub {
         Hub {
             nodes: RwLock::new(nodes),
             groups: RwLock::new(vec![]),
             store,
             events: broadcast::channel(1024).0,
+            connections,
         }
+    }
+
+    pub(crate) async fn check(&self) -> Result<()> {
+        tokio::time::timeout(CHECK_TIMEOUT, self.store.ping())
+            .await
+            .map_err(|_| Error::Invalid {
+                what: "database",
+                input: "SELECT 1".into(),
+                reason: format!("no answer within {} s", CHECK_TIMEOUT.as_secs()),
+            })?
+    }
+
+    pub(crate) fn connections(&self) -> Vec<State> {
+        self.connections.current()
+    }
+
+    pub(crate) fn watch_connections(&self) -> watch::Receiver<Vec<State>> {
+        self.connections.subscribe()
     }
 
     pub(crate) fn subscribe(&self) -> broadcast::Receiver<Event> {
@@ -147,6 +168,8 @@ impl Hub {
     }
 }
 
+const CHECK_TIMEOUT: Duration = Duration::from_secs(2);
+
 fn now() -> u64 {
     clock::unix_micros(SystemTime::now())
 }
@@ -182,34 +205,50 @@ async fn shutdown_signal() {
     tracing::info!("shutting down");
 }
 
-fn start_sources(config: &Config, tx: &mpsc::Sender<Observation>) {
+fn start_sources(config: &Config, tx: &mpsc::Sender<Observation>) -> Connections {
     let node = &config.node;
+    let connections = Connections::new();
     let Some(host) = node.host.clone() else {
         tracing::warn!("no node host configured (--node-host): no new frames will be received");
-        return;
+        return connections;
     };
-    tokio::spawn(node_http::run(host.clone(), node.http_port, tx.clone()));
+    tokio::spawn(node_http::run(
+        host.clone(),
+        node.http_port,
+        tx.clone(),
+        connections.add(Source::Http),
+    ));
     if node.console_enabled {
-        tokio::spawn(console::run(host.clone(), node.console_port, tx.clone()));
+        tokio::spawn(console::run(
+            host.clone(),
+            node.console_port,
+            tx.clone(),
+            connections.add(Source::Console),
+        ));
     }
     if node.kiss_enabled {
-        tokio::spawn(kiss::run(host, node.kiss_port, tx.clone()));
+        tokio::spawn(kiss::run(
+            host,
+            node.kiss_port,
+            tx.clone(),
+            connections.add(Source::Kiss),
+        ));
     }
     if !node.console_enabled && !node.kiss_enabled {
         tracing::warn!("both the net console and KISS are disabled: no frames will be received");
     }
+    connections
 }
 
 pub(crate) async fn run(config: Config) -> Result<()> {
     let store = Store::connect(&config.database.url).await?;
     let stored = store.load_nodes().await?;
     tracing::info!("{} nodes loaded from the database", stored.len());
-    let hub = Arc::new(Hub::new(store, Nodes::from_stored(stored)));
-
     let (tx, rx) = mpsc::channel(256);
-    tokio::spawn(apply_observations(hub.clone(), rx));
-    start_sources(&config, &tx);
+    let connections = start_sources(&config, &tx);
     drop(tx);
+    let hub = Arc::new(Hub::new(store, Nodes::from_stored(stored), connections));
+    tokio::spawn(apply_observations(hub.clone(), rx));
 
     let (shutdown_tx, shutdown_rx) = watch::channel(false);
     tokio::spawn(async move {

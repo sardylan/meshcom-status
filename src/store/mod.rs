@@ -246,6 +246,11 @@ impl Store {
         Ok(store)
     }
 
+    pub(crate) async fn ping(&self) -> Result<()> {
+        sqlx::query("SELECT 1").execute(&self.pool).await?;
+        Ok(())
+    }
+
     async fn reinterpret(&self) -> Result<()> {
         let rows: Vec<rows::ReceptionRow> = sqlx::query_as(SELECT_OTHER).fetch_all(&self.pool).await?;
         let changed = rows

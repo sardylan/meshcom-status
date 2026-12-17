@@ -8,6 +8,7 @@ use tokio::sync::watch;
 use super::api::{self, ClientMessage, Request, WsMessage};
 use crate::app::{Event, Hub};
 use crate::chat::Target;
+use crate::connection::State;
 use crate::frame::Reception;
 use crate::view::View;
 use uuid::Uuid;
@@ -56,15 +57,23 @@ async fn chat_update(hub: &Hub, target: Option<&Target>, r: &Reception) -> Optio
     }
 }
 
+fn connections(states: &[State]) -> Option<Message> {
+    text(&WsMessage::Connections {
+        connections: api::connection_views(states),
+    })
+}
+
 pub(crate) async fn serve(mut socket: WebSocket, hub: Arc<Hub>, mut shutdown: watch::Receiver<bool>) {
     let mut events = hub.subscribe();
+    let mut links = hub.watch_connections();
     let mut view = View::default();
     let mut chat: Option<Target> = None;
     let (mut window, first) = load(&hub, &view).await;
-    if let Some(m) = first
-        && socket.send(m).await.is_err()
-    {
-        return;
+    let status = connections(&links.borrow_and_update());
+    for m in first.into_iter().chain(status) {
+        if socket.send(m).await.is_err() {
+            return;
+        }
     }
     loop {
         let outgoing: Vec<Message> = tokio::select! {
@@ -72,6 +81,10 @@ pub(crate) async fn serve(mut socket: WebSocket, hub: Arc<Hub>, mut shutdown: wa
                 let _ = socket.send(Message::Close(None)).await;
                 return;
             }
+            changed = links.changed() => match changed {
+                Ok(()) => connections(&links.borrow_and_update()).into_iter().collect(),
+                Err(_) => return,
+            },
             event = events.recv() => match event {
                 Ok(Event::Node(n)) => text(&WsMessage::Node { node: api::node_view(n) }).into_iter().collect(),
                 Ok(Event::Reception(r)) => {

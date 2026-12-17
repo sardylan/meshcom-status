@@ -15,7 +15,7 @@ view shows the text messages as conversations, and a **Stats** view charts the n
 activity.
 
 The page has three views, switched from the top bar: **Map**, **Chat** and **Stats**. The top bar
-also shows the node's callsign and the WebSocket state; the footer, shared by every view, shows the
+also shows the node's callsign, the state of the connection to the node and the WebSocket state; the footer, shared by every view, shows the
 server version and a link to this repository.
 
 Every callsign on the page links to its [QRZ.com](https://www.qrz.com/) page, opened in a new tab,
@@ -197,7 +197,10 @@ page only that window:
 - **links and paths** on the map are built from those frames only;
 - **nodes** are always all shown, with their latest known position (positions are sent rarely).
 
-The status badge at the top shows the WebSocket state (connecting / live / offline); the
+Two badges at the top show the state of the server's connection to the node (**node up** when its
+HTTP interface and every enabled stream, net console and KISS, are connected; **partial** when only
+some are; **down** when none are; **not set** without `--node-host`; the tooltip lists each one;
+on narrow screens only the colour) and the WebSocket state (connecting / live / offline). The
 footer shows the server version.
 
 Display settings (the "last N" value, the filters, the open tab, the map position and zoom) are
@@ -259,8 +262,9 @@ Enabling KISS together with the net console counts each frame twice. See
 
 | Endpoint                        | Content                                                     |
 |---------------------------------|-------------------------------------------------------------|
-| `GET /health`                   | `204` while the server runs                                 |
+| `GET /health`                   | `204` when the database answers within 2 s, `500` otherwise; no body, the reason is in the log. The node's state does not count |
 | `GET /api/public/v1/nodes`      | `{"nodes":[…]}`, every node                                 |
+| `GET /api/public/v1/connections` | `{"connections":[{"source":"http","connected":true},…]}`, the server's connections to the node: `http` (last read of its settings), `console`, `kiss` (the enabled streams); empty without `--node-host` |
 | `GET /api/public/v1/frames`     | `{"view":…,"frames":[…]}`, the window's frames, oldest first |
 | `GET /api/public/v1/links`      | `{"view":…,"links":[…]}`, links built from the window      |
 | `GET /api/public/v1/paths`      | `{"view":…,"paths":[…]}`, paths built from the window      |
@@ -283,7 +287,8 @@ WebSocket:
 
 - server → client: `snapshot` (view, all nodes, window frames, links, paths) on connect and after
   every view change; `frame` (the new frame, the IDs of the frames that left the window, and the
-  window's links and paths); `node` (a node changed); `error` (a client message was refused).
+  window's links and paths); `node` (a node changed); `connections` (as the REST body, on connect and whenever a connection
+to the node opens or closes); `error` (a client message was refused).
 - client → server: `{"type":"view","limit":30,"kinds":["message","hey"],"copies":true}`
   (`limit: null` for all); `{"type":"chat","target":"channel:123"}` to receive the new messages
   of a conversation as `chat` messages (`target: null` to stop).

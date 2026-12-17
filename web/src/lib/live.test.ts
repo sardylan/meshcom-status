@@ -23,7 +23,7 @@ const frame = (id: string): FrameView => ({
 
 const link: LinkView = { from: 'A1A', to: 'B1B', count: 1, internet: 0, last_seen: '2026-11-18T12:00:00Z', rssi: null, snr: null, signal_seen: null };
 
-const empty = { status: 'open' as const, nodes: {}, links: [], paths: [], frames: [], fresh: null };
+const empty = { status: 'open' as const, nodes: {}, links: [], paths: [], frames: [], fresh: null, connections: null };
 
 describe('live reducer', () => {
   it('replaces everything on a snapshot, newest frame first', () => {
@@ -47,5 +47,13 @@ describe('live reducer', () => {
     const s = reduce(empty, { type: 'message', message: { type: 'node', node: node('B1B') } });
     expect(Object.keys(s.nodes)).toEqual(['B1B']);
     expect(reduce(s, { type: 'status', status: 'closed' }).status).toBe('closed');
+  });
+
+  it('keeps the node connections while the socket is open and forgets them when it closes', () => {
+    const connections = [{ source: 'console' as const, connected: true }];
+    const s = reduce(empty, { type: 'message', message: { type: 'connections', connections } });
+    expect(s.connections).toEqual(connections);
+    expect(reduce(s, { type: 'status', status: 'open' }).connections).toEqual(connections);
+    expect(reduce(s, { type: 'status', status: 'closed' }).connections).toBeNull();
   });
 });

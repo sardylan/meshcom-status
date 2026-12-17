@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useReducer,
 
 import { CONFIG } from './config';
 import { saveSettings, settings } from './settings';
-import { KINDS, type ChatMessageView, type FrameView, type LinkView, type NodeView, type PathView, type ServerMessage, type ViewChoice } from './types';
+import { KINDS, type ChatMessageView, type ConnectionView, type FrameView, type LinkView, type NodeView, type PathView, type ServerMessage, type ViewChoice } from './types';
 
 export type Status = 'connecting' | 'open' | 'closed';
 
@@ -13,16 +13,17 @@ interface State {
   paths: PathView[];
   frames: FrameView[];
   fresh: FrameView | null;
+  connections: ConnectionView[] | null;
 }
 
 type Action =
   | { type: 'status'; status: Status }
   | { type: 'message'; message: ServerMessage };
 
-const INITIAL: State = { status: 'connecting', nodes: {}, links: [], paths: [], frames: [], fresh: null };
+const INITIAL: State = { status: 'connecting', nodes: {}, links: [], paths: [], frames: [], fresh: null, connections: null };
 
 export function reduce(state: State, action: Action): State {
-  if (action.type === 'status') return { ...state, status: action.status };
+  if (action.type === 'status') return { ...state, status: action.status, connections: action.status === 'open' ? state.connections : null };
   const m = action.message;
   switch (m.type) {
     case 'snapshot':
@@ -46,6 +47,8 @@ export function reduce(state: State, action: Action): State {
     }
     case 'node':
       return { ...state, nodes: { ...state.nodes, [m.node.call]: m.node } };
+    case 'connections':
+      return { ...state, connections: m.connections };
     default:
       return state;
   }

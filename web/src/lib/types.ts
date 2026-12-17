@@ -7,6 +7,13 @@ export interface Position {
   alt_m?: number;
 }
 
+export type ConnectionSource = 'http' | 'console' | 'kiss';
+
+export interface ConnectionView {
+  source: ConnectionSource;
+  connected: boolean;
+}
+
 export interface NodeView {
   call: string;
   own: boolean;
@@ -185,5 +192,6 @@ export type ServerMessage =
   | { type: 'snapshot'; view: ViewChoice; nodes: NodeView[]; frames: FrameView[]; links: LinkView[]; paths: PathView[] }
   | { type: 'frame'; frame: FrameView; dropped: string[]; links: LinkView[]; paths: PathView[] }
   | { type: 'node'; node: NodeView }
+  | { type: 'connections'; connections: ConnectionView[] }
   | { type: 'chat'; target: string; message: ChatMessageView }
   | { type: 'error'; detail: string };

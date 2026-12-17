@@ -3,6 +3,7 @@ mod aprs;
 mod chat;
 mod clock;
 mod config;
+mod connection;
 mod console;
 mod control;
 mod errors;

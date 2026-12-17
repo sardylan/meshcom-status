@@ -4,6 +4,7 @@ use uuid::Uuid;
 use crate::aprs::{self, Position};
 use crate::chat::{self, ChatMessage, Search, Target, TargetInfo};
 use crate::clock;
+use crate::connection::State;
 use crate::control;
 use crate::errors::Result;
 use crate::frame::{Header, Payload, Reception};
@@ -414,6 +415,27 @@ pub(crate) fn view_view(v: &View) -> ViewView {
 }
 
 #[derive(Debug, Serialize, PartialEq)]
+pub(crate) struct ConnectionView {
+    source: &'static str,
+    connected: bool,
+}
+
+#[derive(Debug, Serialize, PartialEq)]
+pub(crate) struct ConnectionsBody {
+    pub(crate) connections: Vec<ConnectionView>,
+}
+
+pub(crate) fn connection_views(states: &[State]) -> Vec<ConnectionView> {
+    states
+        .iter()
+        .map(|s| ConnectionView {
+            source: s.source.as_str(),
+            connected: s.connected,
+        })
+        .collect()
+}
+
+#[derive(Debug, Serialize, PartialEq)]
 pub(crate) struct NodesBody {
     pub(crate) nodes: Vec<NodeView>,
 }
@@ -454,6 +476,9 @@ pub(crate) enum WsMessage {
     },
     Node {
         node: NodeView,
+    },
+    Connections {
+        connections: Vec<ConnectionView>,
     },
     Chat {
         target: String,
@@ -740,6 +765,36 @@ mod tests {
     use serde_json::json;
 
     const T: u64 = 1_794_564_903_000_000;
+
+    #[test]
+    fn connections_message() {
+        use crate::connection::Source;
+        let states = [
+            State {
+                source: Source::Http,
+                connected: true,
+            },
+            State {
+                source: Source::Console,
+                connected: false,
+            },
+        ];
+        let v = serde_json::to_value(WsMessage::Connections {
+            connections: connection_views(&states),
+        })
+        .unwrap();
+        assert_eq!(
+            v,
+            json!({"type":"connections","connections":[
+                {"source":"http","connected":true},
+                {"source":"console","connected":false}
+            ]})
+        );
+        assert_eq!(
+            serde_json::to_value(ConnectionsBody { connections: vec![] }).unwrap(),
+            json!({"connections":[]})
+        );
+    }
 
     fn node() -> Node {
         Node {

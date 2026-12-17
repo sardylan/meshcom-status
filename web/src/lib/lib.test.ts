@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { DEFAULT_CONFIG, pageConfig } from './config';
-import { ago, byRadio, controlSummary, headerText, highlight, hopKind, qrzUrl, reportDetails, reportSummary, routeText, SNR_COLORS, snrColor } from './format';
+import { ago, byRadio, connectionsText, controlSummary, headerText, nodeState, highlight, hopKind, qrzUrl, reportDetails, reportSummary, routeText, SNR_COLORS, snrColor } from './format';
 import { along, bearing, geodesic, wheelPixels, wheelStep, type LonLat } from './geo';
 import { basePaint } from '../components/MapPane';
 import { CHAT_SEARCH_FIELDS, DEFAULT_AUTO_ZOOM, DEFAULT_OVERLAYS, parseSettings } from './settings';
@@ -241,4 +241,22 @@ describe('wheel zoom', () => {
     expect(wheelStep(2)).toBe(0);
   });
 
+});
+
+describe('node connections', () => {
+  const http = { source: 'http' as const, connected: true };
+  const net = { source: 'console' as const, connected: false };
+
+  it('sums up the connections to the node', () => {
+    expect(nodeState(null)).toBe('unknown');
+    expect(nodeState([])).toBe('none');
+    expect(nodeState([http])).toBe('online');
+    expect(nodeState([http, net])).toBe('partial');
+    expect(nodeState([net])).toBe('offline');
+  });
+
+  it('lists every connection', () => {
+    expect(connectionsText([http, net])).toBe('Connection to the node\nHTTP interface: connected\nnet console: not connected');
+    expect(connectionsText([])).toBe('No node configured');
+  });
 });

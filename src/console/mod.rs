@@ -6,19 +6,21 @@ use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::net::TcpStream;
 use tokio::sync::mpsc;
 
+use crate::connection::Connection;
 use crate::errors::{Error, Result};
 use crate::frame::Observation;
 use crate::retry;
 
 const IDLE_TIMEOUT: Duration = Duration::from_secs(120);
 
-async fn read_console(address: &str, out: &mpsc::Sender<Observation>) -> Result<()> {
+async fn read_console(address: &str, out: &mpsc::Sender<Observation>, link: &Connection) -> Result<()> {
     let stream = TcpStream::connect(address).await.map_err(|source| Error::Connect {
         what: "net console",
         address: address.to_owned(),
         source,
     })?;
     tracing::info!("net console connected to {address}");
+    let _open = link.open();
     let mut reader = BufReader::new(stream);
     let mut raw = Vec::with_capacity(512);
     loop {
@@ -58,12 +60,12 @@ async fn read_console(address: &str, out: &mpsc::Sender<Observation>) -> Result<
     }
 }
 
-pub(crate) async fn run(host: String, port: u16, out: mpsc::Sender<Observation>) {
+pub(crate) async fn run(host: String, port: u16, out: mpsc::Sender<Observation>, link: Connection) {
     let address = format!("{host}:{port}");
     let mut delay = retry::MIN;
     while !out.is_closed() {
         let started = Instant::now();
-        let result = read_console(&address, &out).await;
+        let result = read_console(&address, &out, &link).await;
         delay = retry::next(delay, started.elapsed());
         match result {
             Ok(()) => tracing::warn!(

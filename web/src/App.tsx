@@ -5,6 +5,7 @@ import { ChatView } from './components/ChatView';
 import { MapView } from './components/MapView';
 import { StatsView } from './components/StatsView';
 import { CONFIG } from './lib/config';
+import { connectionsText, nodeState, type NodeState } from './lib/format';
 import { LiveProvider, useLive, type Status } from './lib/live';
 import { saveSettings, settings, type ViewName } from './lib/settings';
 
@@ -17,6 +18,24 @@ function StatusBadge() {
   return (
     <span className={`status status-${status}`} title="WebSocket connection">
       {STATUS_TEXT[status]}
+    </span>
+  );
+}
+
+const NODE_TEXT: Record<Exclude<NodeState, 'unknown'>, string> = {
+  none: 'not set',
+  online: 'up',
+  partial: 'partial',
+  offline: 'down',
+};
+
+function NodeBadge() {
+  const { connections } = useLive();
+  const state = nodeState(connections);
+  if (state === 'unknown') return null;
+  return (
+    <span className={`status node-${state}`} title={connectionsText(connections)}>
+      node<span className="detail"> {NODE_TEXT[state]}</span>
     </span>
   );
 }
@@ -54,6 +73,7 @@ function Shell() {
             </button>
           ))}
         </nav>
+        <NodeBadge />
         <StatusBadge />
       </header>
       <main>

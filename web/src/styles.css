@@ -82,6 +82,7 @@ main { min-height: 0; position: relative; }
 }
 .topbar h1 { white-space: nowrap; display: flex; align-items: baseline; gap: 10px; }
 .topbar h1 .own-call { color: var(--own); font-variant-numeric: tabular-nums; }
+.topbar .status { white-space: nowrap; }
 .views { display: flex; gap: 4px; flex: 1; }
 .views button {
   font: inherit;
@@ -389,6 +390,10 @@ h2 { font-size: 12px; margin: 16px 0 6px; color: var(--muted); text-transform: u
 .status-connecting { background: var(--warn); }
 .status-open { background: var(--ok); }
 .status-closed { background: var(--err); }
+.node-none { background: var(--muted); }
+.node-online { background: var(--ok); }
+.node-partial { background: var(--warn); }
+.node-offline { background: var(--err); }
 
 .stats {
   display: grid;
@@ -429,6 +434,7 @@ h2 { font-size: 12px; margin: 16px 0 6px; color: var(--muted); text-transform: u
   .topbar { gap: 8px; padding: 6px 12px; }
   .topbar h1 { font-size: 15px; }
   .topbar h1:has(.own-call) .app-name { display: none; }
+  .topbar .status .detail { display: none; }
   .views { gap: 2px; }
   .views button { padding: 4px 8px; }
   .chat-add-form input { min-width: 0; flex: 1; }

@@ -6,6 +6,7 @@ use tokio::sync::mpsc;
 
 use crate::aprs::Position;
 use crate::chat;
+use crate::connection::Connection;
 use crate::errors::{Error, Result};
 use crate::frame::{self, Observation, OwnNode};
 
@@ -70,7 +71,7 @@ fn base_url(host: &str, port: u16) -> String {
     }
 }
 
-pub(crate) async fn run(host: String, port: u16, out: mpsc::Sender<Observation>) {
+pub(crate) async fn run(host: String, port: u16, out: mpsc::Sender<Observation>, link: Connection) {
     let client = match client() {
         Ok(c) => c,
         Err(e) => {
@@ -80,7 +81,9 @@ pub(crate) async fn run(host: String, port: u16, out: mpsc::Sender<Observation>)
     };
     let base = base_url(&host, port);
     while !out.is_closed() {
-        let delay = match read_own_node(&client, &base).await {
+        let read = read_own_node(&client, &base).await;
+        link.set(read.is_ok());
+        let delay = match read {
             Ok(own) => {
                 tracing::info!("own node is {} at {:?}", own.call, own.position);
                 if out.send(Observation::Own(own)).await.is_err() {
