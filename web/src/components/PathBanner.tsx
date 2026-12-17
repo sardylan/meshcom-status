@@ -1,6 +1,6 @@
 import { Fragment } from 'react';
 
-import { ago, clock, controlSummary, KIND_LABEL, pathKey, signalText, snrColor } from '../lib/format';
+import { ago, clock, controlSummary, KIND_LABEL, pathKey, reportSummary, signalText, snrColor } from '../lib/format';
 import { useLive } from '../lib/live';
 import { pathsThrough } from '../lib/mapdata';
 import type { FrameView, KindsView, NodeView, PathView } from '../lib/types';
@@ -51,7 +51,7 @@ export function frameSummary(f: FrameView): string {
       return f.text ?? '';
     case 'position': {
       const p = f.position;
-      return p ? `${p.lat.toFixed(4)}, ${p.lon.toFixed(4)}${p.alt_m != null ? ` · ${p.alt_m} m` : ''}` : '';
+      return p ? [`${p.lat.toFixed(4)}, ${p.lon.toFixed(4)}${p.alt_m != null ? ` · ${p.alt_m} m` : ''}`, ...reportSummary(f.report)].join(' · ') : '';
     }
     case 'control':
       return controlSummary(f.control, f.text ?? '');

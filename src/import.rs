@@ -92,11 +92,14 @@ fn payload(f: &ImportFrame) -> Result<Payload> {
             dest: f.dest.clone().unwrap_or_default(),
             text: f.text.clone().unwrap_or_default(),
         },
-        Kind::Position => Payload::Position(f.position.ok_or_else(|| Error::Invalid {
-            what: "imported position frame",
-            input: f.received_at.clone(),
-            reason: "no position".into(),
-        })?),
+        Kind::Position => Payload::Position(
+            f.position.ok_or_else(|| Error::Invalid {
+                what: "imported position frame",
+                input: f.received_at.clone(),
+                reason: "no position".into(),
+            })?,
+            f.text.clone().unwrap_or_default(),
+        ),
         Kind::Hey => Payload::Hey {
             neighbours: f.neighbours,
             hops: f
@@ -209,7 +212,7 @@ mod tests {
             }
         );
         assert_eq!(hey.path, vec!["QD0CHL-10", "QA0OWN-11"]);
-        assert!(matches!(imported.receptions[1].frame.payload, Payload::Position(_)));
+        assert!(matches!(imported.receptions[1].frame.payload, Payload::Position(..)));
         assert_eq!(imported.receptions[1].frame.signal, None);
     }
 

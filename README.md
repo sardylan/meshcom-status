@@ -193,6 +193,13 @@ The side panel lists the frames of the window, newest first:
 
 - **MSG** text messages (direct, group, broadcast), **POS** position beacons, **HEY** beacons
   with the signal of each hop, **CTL** control frames, and **…** anything else, with its raw text.
+- A position beacon also shows what the node reports with it, decoded as the firmware does: its
+  comment and name, battery, the readings of its sensors (temperature, humidity, pressure, QNH and
+  QFE, gas, CO₂), neighbours, and in the details its APRS symbol, voltage and current, groups,
+  digital inputs, and the raw text. The raw text is stored from this version on; older positions
+  have coordinates and altitude only.
+- Frames a former version could not read (listed as **…**) are read again at startup with the
+  current parser.
 - Control frames are text frames whose text starts with a firmware tag: `{CET}` time beacons
   (nodes without GPS or NTP set their clock from them; the time is UTC, despite the name, and is
   shown in UTC and local time), `{SET}` hop settings, `{MCP}` remote commands. Nodes never

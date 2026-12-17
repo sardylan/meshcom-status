@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 
 import { CONFIG } from '../lib/config';
-import { ago, clock, KIND_LABEL, signalText, SNR_COLORS } from '../lib/format';
+import { ago, clock, KIND_LABEL, reportDetails, signalText, SNR_COLORS } from '../lib/format';
 import { useLive } from '../lib/live';
 import { saveSettings, settings, type PanelTab } from '../lib/settings';
 import { KINDS, type FrameView, type Kind } from '../lib/types';
@@ -77,6 +77,18 @@ function FrameRow({ f, selected, fresh, onClick }: { f: FrameView; selected: boo
           {f.msg_id ? `msg id ${f.msg_id} · ` : ''}from {f.source}
           <br />
           origin hw {f.hw ?? '—'} · fw {f.firmware ?? '—'}
+          {reportDetails(f.report).length > 0 && (
+            <>
+              <br />
+              {reportDetails(f.report).join(' · ')}
+            </>
+          )}
+          {f.kind === 'position' && f.text && (
+            <>
+              <br />
+              raw: <code>{f.text}</code>
+            </>
+          )}
           {hops.length > 0 && (
             <>
               <br />

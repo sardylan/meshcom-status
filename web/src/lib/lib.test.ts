@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { DEFAULT_CONFIG, pageConfig } from './config';
-import { ago, controlSummary, highlight, qrzUrl, snrColor, SNR_COLORS } from './format';
+import { ago, controlSummary, highlight, qrzUrl, reportDetails, reportSummary, snrColor, SNR_COLORS } from './format';
 import { along, bearing, geodesic, wheelPixels, wheelStep, type LonLat } from './geo';
 import { basePaint } from '../components/MapPane';
 import { CHAT_SEARCH_FIELDS, DEFAULT_AUTO_ZOOM, DEFAULT_OVERLAYS, parseSettings } from './settings';
@@ -66,6 +66,30 @@ describe('format', () => {
     expect(snrColor(null)).toBe(SNR_COLORS.none);
     expect(snrColor(10)).toBe(SNR_COLORS.great);
     expect(snrColor(-20)).toBe(SNR_COLORS.bad);
+  });
+});
+
+describe('position reports', () => {
+  it('summarises the sensors', () => {
+    expect(reportSummary({ comment: 'Home', name: 'QA0A', battery: 5, temperature: 28.9, humidity: 40.2, qnh: 1005.4 })).toEqual([
+      'Home (QA0A)',
+      'battery 5%',
+      '28.9 °C',
+      'humidity 40.2%',
+      'QNH 1005.4 hPa',
+    ]);
+    expect(reportSummary({ name: 'QA0A', battery: 0 })).toEqual(['QA0A', 'battery 0%']);
+    expect(reportSummary(undefined)).toEqual([]);
+  });
+  it('lists the details', () => {
+    expect(reportDetails({ symbol: '/#', groups: [1, 2], voltage: 4.1, digital: '10100000', version: 16 })).toEqual([
+      'APRS symbol /#',
+      '4.1 V',
+      'groups 1, 2',
+      'digital inputs 10100000',
+      'version 16',
+    ]);
+    expect(reportDetails({ groups: [] })).toEqual([]);
   });
 });
 

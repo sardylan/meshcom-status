@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::aprs::Position;
+use crate::aprs::{self, Position};
 use crate::chat::{self, ChatMessage, Search, Target, TargetInfo};
 use crate::clock;
 use crate::control;
@@ -266,6 +266,8 @@ pub(crate) struct FrameView {
     type_char: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     control: Option<ControlView>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    report: Option<aprs::Report>,
 }
 
 #[derive(Debug, Serialize, PartialEq)]
@@ -304,6 +306,7 @@ pub(crate) fn frame_view(r: Reception) -> FrameView {
         hops: None,
         type_char: None,
         control: None,
+        report: None,
     };
     match f.payload {
         Payload::Message { dest, text } => FrameView {
@@ -317,8 +320,10 @@ pub(crate) fn frame_view(r: Reception) -> FrameView {
             text: Some(text),
             ..base
         },
-        Payload::Position(p) => FrameView {
+        Payload::Position(p, text) => FrameView {
             position: Some(p),
+            report: Some(aprs::report(&text)).filter(|r| *r != aprs::Report::default()),
+            text: Some(text).filter(|t| !t.is_empty()),
             ..base
         },
         Payload::Hey { neighbours, hops } => FrameView {
@@ -748,6 +753,32 @@ mod tests {
                    "origin":"BRV","relays":["ECH"],"path":["BRV","ECH","OWN"],"rssi":-137,"snr":-19,"hw":3,
                    "firmware":"4.40a","kind":"hey","neighbours":7,"hops":[{"hw":3,"rssi":-109,"snr":-7}]})
         );
+    }
+
+    #[test]
+    fn position_frame_json() {
+        let view = |text: &str| {
+            serde_json::to_value(frame_view(reception(
+                1,
+                Payload::Position(
+                    Position {
+                        lat: 1.0,
+                        lon: 2.0,
+                        alt_m: None,
+                    },
+                    text.into(),
+                ),
+            )))
+            .unwrap()
+        };
+        let v = view("1015.30N/03009.84W#Home#QA0A/B=005/T=28.9/H=40.2/R=1;2");
+        assert_eq!(v["text"], "1015.30N/03009.84W#Home#QA0A/B=005/T=28.9/H=40.2/R=1;2");
+        assert_eq!(
+            v["report"],
+            json!({"symbol":"/#","comment":"Home","name":"QA0A","battery":5,"temperature":28.9,"humidity":40.2,"groups":[1,2]})
+        );
+        let bare = view("");
+        assert!(bare.get("text").is_none() && bare.get("report").is_none());
     }
 
     #[test]

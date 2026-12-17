@@ -66,7 +66,7 @@ in [`README.md`](README.md).
 | `src/clock.rs`         | pure time formatting                                                 |
 | `src/frame.rs`         | `Frame`/`Observation` shared by the sources, callsign/path/HEY parsing |
 | `src/control.rs`       | control frames: `{CET}`/`{SET}`/`{MCP}` tags, `{CET}` time — pure    |
-| `src/aprs.rs`          | APRS position: uncompressed and compressed (base-91, GGA altitude)   |
+| `src/aprs.rs`          | APRS position: uncompressed and compressed (base-91, GGA altitude); the MeshCom report in the comment (`/B=`, `/T=`…, name after `#`) — pure |
 | `src/console/`         | source: net console `RX_FRAME` lines and the raw MeshCom frame       |
 | `src/kiss/`            | source: KISS deframer, AX.25, RxMeta/SrcInfo assembly                |
 | `src/node_http/`       | source: own callsign/position from `/getparam/` (`reqwest`)          |

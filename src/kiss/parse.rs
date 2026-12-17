@@ -210,7 +210,7 @@ mod tests {
         assert_eq!(first.origin, "QF0ECH-10");
         assert_eq!(first.relays, vec!["QN0MKE-11", "QB0ALF-12"]);
         assert_eq!(first.signal, Some(Signal { rssi: -107, snr: 7 }));
-        assert!(matches!(first.payload, Payload::Position(_)));
+        assert!(matches!(first.payload, Payload::Position(..)));
         assert_eq!(frames[1].origin, "QJ0IND-99");
         assert!(matches!(&frames[1].payload, Payload::Message { dest, .. } if dest == "123"));
         assert!(matches!(&frames[2].payload, Payload::Message { dest, .. } if dest.is_empty()));

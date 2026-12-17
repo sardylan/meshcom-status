@@ -73,6 +73,28 @@ export interface FrameView {
   hops?: { hw: number; rssi: number; snr: number }[];
   type_char?: string;
   control?: ControlView;
+  report?: PositionReport;
+}
+
+export interface PositionReport {
+  symbol?: string;
+  comment?: string;
+  name?: string;
+  battery?: number;
+  temperature?: number;
+  temperature2?: number;
+  humidity?: number;
+  pressure?: number;
+  qfe?: number;
+  qnh?: number;
+  gas?: number;
+  co2?: number;
+  voltage?: number;
+  current?: number;
+  neighbours?: number;
+  groups?: number[];
+  digital?: string;
+  version?: number;
 }
 
 export type ControlTag = 'CET' | 'SET' | 'MCP';

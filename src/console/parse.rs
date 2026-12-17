@@ -203,7 +203,7 @@ mod tests {
         let count = |pred: fn(&Payload) -> bool| frames.iter().filter(|f| pred(&f.payload)).count();
         assert_eq!(count(|p| matches!(p, Payload::Hey { .. })), 7);
         assert_eq!(count(|p| matches!(p, Payload::Message { .. })), 8);
-        assert_eq!(count(|p| matches!(p, Payload::Position(_))), 1);
+        assert_eq!(count(|p| matches!(p, Payload::Position(..))), 1);
         assert!(frames.iter().any(|f| f.origin == "QJ0IND-99"));
     }
 

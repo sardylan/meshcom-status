@@ -43,7 +43,7 @@ impl KindCounts {
     fn add(&mut self, payload: &Payload) {
         match payload {
             Payload::Message { .. } => self.message += 1,
-            Payload::Position(_) => self.position += 1,
+            Payload::Position(..) => self.position += 1,
             Payload::Hey { .. } => self.hey += 1,
             Payload::Control { .. } => self.control += 1,
             Payload::Other { .. } => self.other += 1,
@@ -214,7 +214,7 @@ impl Nodes {
             origin.frames += 1;
             origin.hw = frame.hw.or(origin.hw);
             origin.firmware = frame.firmware.clone().or(origin.firmware.take());
-            if let Payload::Position(p) = frame.payload {
+            if let Payload::Position(p, _) = frame.payload {
                 origin.position = Some(p);
             }
         }
@@ -426,7 +426,7 @@ mod tests {
             lon: -30.0,
             alt_m: None,
         };
-        let f = frame(&["A1A", "B1B"], Payload::Position(pos), Some(s(-90, 3)));
+        let f = frame(&["A1A", "B1B"], Payload::Position(pos, String::new()), Some(s(-90, 3)));
         let path = nodes.path_of(&f);
         assert_eq!(path, vec!["A1A", "B1B", "OWN"]);
         let changed = nodes.apply(&Reception {

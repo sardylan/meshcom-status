@@ -20,7 +20,7 @@ pub(crate) struct HopReport {
 
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum Payload {
-    Position(Position),
+    Position(Position, String),
     Message {
         dest: String,
         text: String,
@@ -77,7 +77,7 @@ impl Payload {
     pub(crate) fn kind(&self) -> Kind {
         match self {
             Payload::Message { .. } => Kind::Message,
-            Payload::Position(_) => Kind::Position,
+            Payload::Position(..) => Kind::Position,
             Payload::Hey { .. } => Kind::Hey,
             Payload::Control { .. } => Kind::Control,
             Payload::Other { .. } => Kind::Other,
@@ -215,7 +215,9 @@ pub(crate) fn info(type_char: char, dest: &str, body: &str) -> Payload {
         text: body.to_owned(),
     };
     match type_char {
-        '!' | '=' => aprs::position(body).map(Payload::Position).unwrap_or_else(|_| other()),
+        '!' | '=' => aprs::position(body)
+            .map(|p| Payload::Position(p, body.to_owned()))
+            .unwrap_or_else(|_| other()),
         ':' if control::tag(body).is_some() => Payload::Control {
             dest: dest.trim().to_owned(),
             text: body.to_owned(),
@@ -317,7 +319,7 @@ mod tests {
 
     #[test]
     fn info_kinds() {
-        assert!(matches!(info('!', "*", "1015.30N\\03009.84WL"), Payload::Position(_)));
+        assert!(matches!(info('!', "*", "1015.30N\\03009.84WL"), Payload::Position(..)));
         assert!(matches!(info('!', "*", "garbage"), Payload::Other { kind: '!', .. }));
         assert_eq!(
             info(':', "123      ", "hi"),

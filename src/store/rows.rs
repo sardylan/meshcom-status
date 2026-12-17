@@ -146,7 +146,8 @@ pub(super) fn columns(frame: &Frame) -> Columns {
             text: Some(text.clone()),
             ..base
         },
-        Payload::Position(p) => Columns {
+        Payload::Position(p, text) => Columns {
+            text: Some(text.clone()).filter(|t| !t.is_empty()),
             lat: Some(p.lat),
             lon: Some(p.lon),
             alt_m: p.alt_m,
@@ -184,7 +185,7 @@ fn payload(row: &ReceptionRow) -> Result<Payload> {
             text: row.text.clone().unwrap_or_default(),
         }),
         Kind::Position => position(row.lat, row.lon, row.alt_m)
-            .map(Payload::Position)
+            .map(|p| Payload::Position(p, row.text.clone().unwrap_or_default()))
             .ok_or_else(|| bad("stored position", row.id, "lat or lon missing")),
         Kind::Hey => Ok(Payload::Hey {
             neighbours: narrow(row.neighbours, "neighbours")?,
@@ -209,6 +210,23 @@ fn payload(row: &ReceptionRow) -> Result<Payload> {
             text: row.text.clone().unwrap_or_default(),
         }),
     }
+}
+
+pub(super) fn reinterpreted(row: ReceptionRow) -> Result<Option<(Uuid, Columns)>> {
+    let r = reception(row)?;
+    let Payload::Other { kind, text } = &r.frame.payload else {
+        return Ok(None);
+    };
+    let payload = frame::info(*kind, "", text);
+    Ok((!matches!(payload, Payload::Other { .. })).then(|| {
+        (
+            r.id,
+            columns(&Frame {
+                payload,
+                ..r.frame.clone()
+            }),
+        )
+    }))
 }
 
 pub(super) fn reception(row: ReceptionRow) -> Result<Reception> {
@@ -381,11 +399,22 @@ mod tests {
                 dest: "123".into(),
                 text: "hello".into(),
             },
-            Payload::Position(Position {
-                lat: 10.2,
-                lon: -30.1,
-                alt_m: Some(57.0),
-            }),
+            Payload::Position(
+                Position {
+                    lat: 10.2,
+                    lon: -30.1,
+                    alt_m: Some(57.0),
+                },
+                "1012.00N/03006.00W-x/A=000187".into(),
+            ),
+            Payload::Position(
+                Position {
+                    lat: 1.0,
+                    lon: 2.0,
+                    alt_m: None,
+                },
+                String::new(),
+            ),
             Payload::Hey {
                 neighbours: Some(7),
                 hops: vec![HopReport {
@@ -408,12 +437,38 @@ mod tests {
     }
 
     #[test]
+    fn other_rows_are_reinterpreted() {
+        let stale = frame(Payload::Other {
+            kind: '!',
+            text: "/5L!!<*e7-  #PinPoint APRS v2.3".into(),
+        });
+        let (id, c) = reinterpreted(row_of(&stale)).unwrap().unwrap();
+        assert_eq!(id, Uuid::from_u128(7));
+        assert_eq!(c.kind, "position");
+        assert_eq!(c.text.as_deref(), Some("/5L!!<*e7-  #PinPoint APRS v2.3"));
+        assert!(c.lat.is_some() && c.lon.is_some() && c.type_char.is_none());
+        let still = frame(Payload::Other {
+            kind: 'T',
+            text: "#001".into(),
+        });
+        assert!(reinterpreted(row_of(&still)).unwrap().is_none());
+        let message = frame(Payload::Message {
+            dest: "1".into(),
+            text: "x".into(),
+        });
+        assert!(reinterpreted(row_of(&message)).unwrap().is_none());
+    }
+
+    #[test]
     fn bad_rows_are_errors() {
-        let f = frame(Payload::Position(Position {
-            lat: 1.0,
-            lon: 2.0,
-            alt_m: None,
-        }));
+        let f = frame(Payload::Position(
+            Position {
+                lat: 1.0,
+                lon: 2.0,
+                alt_m: None,
+            },
+            String::new(),
+        ));
         let broken = [
             ReceptionRow {
                 lat: None,

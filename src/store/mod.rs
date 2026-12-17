@@ -38,6 +38,13 @@ const SELECT_RECEPTIONS: &str = concat!(
     ) AS w ORDER BY at_us, id"
 );
 
+const SELECT_OTHER: &str = concat!("SELECT ", reception_columns!(), " FROM receptions WHERE kind = 'other'");
+
+const UPDATE_REINTERPRETED: &str = "\
+    UPDATE receptions SET kind = $2, dest = $3, text = $4, lat = $5, lon = $6, alt_m = $7, neighbours = $8, \
+        hops = $9, type_char = $10 \
+    WHERE id = $1";
+
 const UPSERT_NODE: &str = "\
     INSERT INTO nodes (last_seen, call, own, lat, lon, alt_m, hw, firmware, frames) \
     VALUES (timestamp 'epoch' + $1::float8 * interval '1 microsecond', $2, $3, $4, $5, $6, $7, $8, $9) \
@@ -225,7 +232,39 @@ impl Store {
             })?;
         sqlx::migrate!("./migrations").run(&pool).await?;
         tracing::info!("database connected at {}", redact(url));
-        Ok(Store { pool })
+        let store = Store { pool };
+        store.reinterpret().await?;
+        Ok(store)
+    }
+
+    async fn reinterpret(&self) -> Result<()> {
+        let rows: Vec<rows::ReceptionRow> = sqlx::query_as(SELECT_OTHER).fetch_all(&self.pool).await?;
+        let changed = rows
+            .into_iter()
+            .map(rows::reinterpreted)
+            .collect::<Result<Vec<_>>>()?
+            .into_iter()
+            .flatten()
+            .collect::<Vec<_>>();
+        for (id, c) in &changed {
+            sqlx::query(UPDATE_REINTERPRETED)
+                .bind(id)
+                .bind(c.kind)
+                .bind(&c.dest)
+                .bind(&c.text)
+                .bind(c.lat)
+                .bind(c.lon)
+                .bind(c.alt_m)
+                .bind(c.neighbours)
+                .bind(&c.hops)
+                .bind(&c.type_char)
+                .execute(&self.pool)
+                .await?;
+        }
+        if !changed.is_empty() {
+            tracing::info!("{} stored frames reinterpreted with the current parser", changed.len());
+        }
+        Ok(())
     }
 
     pub(crate) async fn insert_reception(&self, at: u64, path: &[Call], frame: &Frame) -> Result<Reception> {

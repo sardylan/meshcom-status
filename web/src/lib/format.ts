@@ -1,4 +1,4 @@
-import type { ControlView } from './types';
+import type { ControlView, PositionReport } from './types';
 
 export function ago(iso: string | null | undefined, now: number = Date.now()): string {
   if (!iso) return '—';
@@ -34,6 +34,38 @@ export function snrColor(snr: number | null | undefined): string {
 }
 
 export const KIND_LABEL: Record<string, string> = { message: 'MSG', position: 'POS', hey: 'HEY', control: 'CTL', other: '…' };
+
+const present = (parts: (string | false | undefined)[]): string[] => parts.filter((p): p is string => typeof p === 'string');
+
+export function reportSummary(r: PositionReport | undefined): string[] {
+  if (!r) return [];
+  const label = r.comment && r.name ? `${r.comment} (${r.name})` : (r.comment ?? r.name);
+  return present([
+    label,
+    r.battery != null && `battery ${r.battery}%`,
+    r.temperature != null && `${r.temperature} °C`,
+    r.temperature2 != null && `${r.temperature2} °C (2nd sensor)`,
+    r.humidity != null && `humidity ${r.humidity}%`,
+    r.pressure != null && `${r.pressure} hPa`,
+    r.qnh != null && `QNH ${r.qnh} hPa`,
+    r.gas != null && `gas ${r.gas} kΩ`,
+    r.co2 != null && `CO₂ ${r.co2} ppm`,
+    r.neighbours != null && `${r.neighbours} neighbours`,
+  ]);
+}
+
+export function reportDetails(r: PositionReport | undefined): string[] {
+  if (!r) return [];
+  return present([
+    r.symbol && `APRS symbol ${r.symbol}`,
+    r.qfe != null && `QFE ${r.qfe} hPa`,
+    r.voltage != null && `${r.voltage} V`,
+    r.current != null && `${r.current} mA`,
+    r.groups && r.groups.length > 0 && `groups ${r.groups.join(', ')}`,
+    r.digital && `digital inputs ${r.digital}`,
+    r.version != null && `version ${r.version}`,
+  ]);
+}
 
 const utcStamp = (iso: string): string => iso.replace('T', ' ').replace(/Z$/, ' UTC');
 
