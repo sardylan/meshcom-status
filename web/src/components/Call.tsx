@@ -1,23 +1,32 @@
 import { Fragment } from 'react';
-import { qrzUrl } from '../lib/format';
+import { highlight, qrzUrl } from '../lib/format';
 
-export function Call({ call }: { call: string }) {
+export function Highlighted({ text, query }: { text: string; query?: string }) {
+  if (!query) return <>{text}</>;
+  return (
+    <>
+      {highlight(text, query).map((p, i) => (p.match ? <mark key={i}>{p.text}</mark> : <Fragment key={i}>{p.text}</Fragment>))}
+    </>
+  );
+}
+
+export function Call({ call, query }: { call: string; query?: string }) {
   const href = qrzUrl(call);
-  if (!href) return <>{call}</>;
+  if (!href) return <Highlighted text={call} query={query} />;
   return (
     <a className="call-link" href={href} target="_blank" rel="noopener noreferrer" title={`${call.split('-')[0]} on QRZ.com`} onClick={(e) => e.stopPropagation()}>
-      {call}
+      <Highlighted text={call} query={query} />
     </a>
   );
 }
 
-export function CallList({ calls, sep }: { calls: string[]; sep: string }) {
+export function CallList({ calls, sep, query }: { calls: string[]; sep: string; query?: string }) {
   return (
     <>
       {calls.map((c, i) => (
         <Fragment key={`${c}-${i}`}>
           {i > 0 && sep}
-          <Call call={c} />
+          <Call call={c} query={query} />
         </Fragment>
       ))}
     </>

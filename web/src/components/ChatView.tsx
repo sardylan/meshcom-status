@@ -1,10 +1,10 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 
 import { api } from '../lib/config';
-import { ago, clock, highlight } from '../lib/format';
+import { ago, clock } from '../lib/format';
 import { useLive } from '../lib/live';
 import { CHAT_SEARCH_FIELDS, saveSettings, settings, type ChatSearchField } from '../lib/settings';
-import { Call, CallList } from './Call';
+import { Call, CallList, Highlighted } from './Call';
 import type { ChatMessageView, ChatPage, ChatReceptionView, ChatSearchPage, ChatSearchResult, ChatTab, ChatTargetView } from '../lib/types';
 
 const PAGE = 20;
@@ -30,14 +30,20 @@ async function fetchPage(target: string, before: string | null): Promise<ChatPag
   return (await r.json()) as ChatPage;
 }
 
-function Via({ r }: { r: ChatReceptionView }) {
+interface Marks {
+  callsign?: string;
+  text?: string;
+  relay?: string;
+}
+
+function Via({ r, query }: { r: ChatReceptionView; query?: string }) {
   const signal = r.snr === null ? 'signal not measured' : `${r.rssi} dBm / SNR ${r.snr} dB`;
   return (
     <li>
       <span className="route">
         {r.relays.length ? (
           <>
-            via <CallList calls={r.relays} sep=" → " />
+            via <CallList calls={r.relays} sep=" → " query={query} />
           </>
         ) : (
           'direct'
@@ -47,26 +53,17 @@ function Via({ r }: { r: ChatReceptionView }) {
   );
 }
 
-function Highlighted({ text, query }: { text: string; query?: string }) {
-  if (!query) return <>{text}</>;
-  return (
-    <>
-      {highlight(text, query).map((p, i) => (p.match ? <mark key={i}>{p.text}</mark> : <span key={i}>{p.text}</span>))}
-    </>
-  );
-}
-
-function Message({ m, showDest, now, query }: { m: ChatMessageView; showDest: boolean; now: number; query?: string }) {
+function Message({ m, showDest, now, marks = {} }: { m: ChatMessageView; showDest: boolean; now: number; marks?: Marks }) {
   const dest = m.dest === '' || m.dest === '*' ? 'all' : m.dest;
   return (
     <li className={`msg${m.own ? ' own' : ''}`}>
       <div className="meta">
         <span className="from">
-          <Call call={m.origin} />
+          <Call call={m.origin} query={marks.callsign} />
         </span>
         {showDest && (
           <span>
-            → <Call call={dest} />
+            → <Call call={dest} query={marks.callsign} />
           </span>
         )}
         <span>
@@ -78,11 +75,11 @@ function Message({ m, showDest, now, query }: { m: ChatMessageView; showDest: bo
         </span>
       </div>
       <div className="text">
-        <Highlighted text={m.text} query={query} />
+        <Highlighted text={m.text} query={marks.text} />
       </div>
       <ul className="vias" title="Paths through which this node received the message">
         {m.receptions.map((r) => (
-          <Via key={r.id} r={r} />
+          <Via key={r.id} r={r} query={marks.relay} />
         ))}
       </ul>
     </li>
@@ -161,6 +158,7 @@ async function fetchSearch(q: string, fields: ChatSearchField[], before: string 
 
 interface SearchState {
   query: string;
+  searched: ChatSearchField[];
   results: ChatSearchResult[];
   more: boolean;
   loading: boolean;
@@ -170,13 +168,13 @@ interface SearchState {
 function ChatSearch({ onOpen, onClose }: { onOpen: (t: ChatTab) => void; onClose: () => void }) {
   const [text, setText] = useState('');
   const [fields, setFields] = useState<ChatSearchField[]>(settings().chatSearchIn);
-  const [state, setState] = useState<SearchState>({ query: '', results: [], more: false, loading: false, error: '' });
+  const [state, setState] = useState<SearchState>({ query: '', searched: [], results: [], more: false, loading: false, error: '' });
   const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
     const q = text.trim();
     if (q.length < 2) {
-      setState({ query: '', results: [], more: false, loading: false, error: '' });
+      setState({ query: '', searched: [], results: [], more: false, loading: false, error: '' });
       return;
     }
     let cancelled = false;
@@ -186,7 +184,7 @@ function ChatSearch({ onOpen, onClose }: { onOpen: (t: ChatTab) => void; onClose
         .then((page) => {
           if (cancelled) return;
           setNow(Date.now());
-          setState({ query: q, results: page.messages, more: page.more, loading: false, error: '' });
+          setState({ query: q, searched: fields, results: page.messages, more: page.more, loading: false, error: '' });
         })
         .catch((e: Error) => !cancelled && setState((s) => ({ ...s, loading: false, error: `search failed (${e.message})` })));
     }, 300);
@@ -208,7 +206,7 @@ function ChatSearch({ onOpen, onClose }: { onOpen: (t: ChatTab) => void; onClose
     if (state.loading || !state.more || !last) return;
     setState((s) => ({ ...s, loading: true }));
     try {
-      const page = await fetchSearch(state.query, fields, last);
+      const page = await fetchSearch(state.query, state.searched, last);
       setState((s) => ({
         ...s,
         results: [...s.results, ...page.messages.filter((m) => !s.results.some((x) => x.key === m.key))],
@@ -221,6 +219,7 @@ function ChatSearch({ onOpen, onClose }: { onOpen: (t: ChatTab) => void; onClose
     }
   };
 
+  const marks: Marks = Object.fromEntries(state.searched.map((f) => [f, state.query]));
   const count = state.results.length;
   const status = state.error
     || (state.loading ? 'searching…' : !state.query ? 'Type at least 2 characters.' : count ? `${count}${state.more ? '+' : ''} message${count === 1 ? '' : 's'}` : 'No messages match.');
@@ -259,7 +258,7 @@ function ChatSearch({ onOpen, onClose }: { onOpen: (t: ChatTab) => void; onClose
           {state.results.map((m) => (
             <li key={m.key} className="result">
               <ul>
-                <Message m={m} showDest now={now} query={fields.includes('text') ? state.query : undefined} />
+                <Message m={m} showDest now={now} marks={marks} />
               </ul>
               {m.conversation && (
                 <button type="button" className="open-conversation" onClick={() => m.conversation && onOpen(m.conversation)}>
