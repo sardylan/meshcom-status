@@ -98,6 +98,10 @@ Under the prefix, endpoints are split by **audience**, not by authentication:
   block them at the edge (reverse proxy, firewall), but the service MUST NOT rely on that alone
   for its security.
 
+The audience is the first segment after the prefix, before the version and anything else, so that
+one path rule on the reverse proxy exposes `/api/public/` and keeps every `/api/private/` endpoint
+out, whatever its version.
+
 ### 4.3 Versions
 
 Every API is versioned in the path, right after the audience segment. Versions are `v` followed by
@@ -107,6 +111,8 @@ an integer, starting from `v1`:
 /api/public/v1/users
 /api/private/v1/metrics
 ```
+
+The version never comes before the audience: `/api/v1/public/users` is wrong.
 
 - A version changes only for a **breaking** change: removing or renaming a field or endpoint,
   changing a type or a meaning, making an optional input required.
@@ -191,7 +197,7 @@ Error responses use the Problem Details format (RFC 9457), with
   shippers) read it as is:
 
   ```
-  203.0.113.7 - - [09/Dec/2026:10:15:03 +0000] "GET /api/v1/status HTTP/1.1" 200 1234 "https://app.example/" "Mozilla/5.0 (X11; Linux x86_64)" 0.012
+  203.0.113.7 - - [09/Dec/2026:10:15:03 +0000] "GET /api/public/v1/status HTTP/1.1" 200 1234 "https://app.example/" "Mozilla/5.0 (X11; Linux x86_64)" 0.012
   ```
 
   | Field          | Content                                                                        |
