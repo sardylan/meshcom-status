@@ -41,3 +41,18 @@ export function qrzUrl(call: string): string | null {
   if (!/^[A-Z0-9]{3,8}$/.test(base) || !/[0-9]/.test(base) || !/[A-Z]/.test(base)) return null;
   return `https://www.qrz.com/db/${base}`;
 }
+
+export function highlight(text: string, query: string): { text: string; match: boolean }[] {
+  const q = query.trim().toLowerCase();
+  if (!q) return [{ text, match: false }];
+  const lower = text.toLowerCase();
+  const parts: { text: string; match: boolean }[] = [];
+  let at = 0;
+  for (let i = lower.indexOf(q); i !== -1 && q.length; i = lower.indexOf(q, at)) {
+    if (i > at) parts.push({ text: text.slice(at, i), match: false });
+    parts.push({ text: text.slice(i, i + q.length), match: true });
+    at = i + q.length;
+  }
+  if (at < text.length || parts.length === 0) parts.push({ text: text.slice(at), match: false });
+  return parts;
+}

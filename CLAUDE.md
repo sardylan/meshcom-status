@@ -71,7 +71,7 @@ in [`README.md`](README.md).
 | `src/node_http/`       | source: own callsign/position from `/getparam/` (`reqwest`)          |
 | `src/retry.rs`         | reconnect delay of the sources: doubles up to 60 s, resets after a connection lasting 60 s — pure |
 | `src/graph.rs`         | `Nodes` registry (global) and `window()`: links/routes of N receptions — pure |
-| `src/chat.rs`          | chat targets (broadcast / channel / callsign), copy grouping — pure  |
+| `src/chat.rs`          | chat targets (broadcast / channel / callsign), copy grouping, search query and a message's conversation — pure |
 | `src/stats.rs`         | network statistics: ranges, shapes, histograms — pure (counting is SQL in `store/`) |
 | `src/view.rs`          | the window a client asks for: last N, kinds, copies                  |
 | `src/store/`           | PostgreSQL (sqlx): receptions and nodes; `migrations/` has the schema |

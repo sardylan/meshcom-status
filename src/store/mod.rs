@@ -6,7 +6,7 @@ use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
 use uuid::Uuid;
 
-use crate::chat::{self, ChatMessage, Target, TargetInfo};
+use crate::chat::{self, ChatMessage, Search, Target, TargetInfo};
 use crate::errors::{Error, Result};
 use crate::frame::{Call, Frame, Reception};
 use crate::graph::Node;
@@ -148,6 +148,25 @@ const CHAT_FIRSTS: &str = concat!(
       END \
       AND ($3::uuid IS NULL OR (received_at, id) < (SELECT r.received_at, r.id FROM receptions r WHERE r.id = $3)) \
     ORDER BY received_at DESC, id DESC LIMIT $4"
+);
+
+const CHAT_SEARCH: &str = concat!(
+    "SELECT ",
+    reception_columns!(),
+    " FROM receptions f \
+    WHERE kind = 'message' AND copy = 1 AND btrim(text) !~ '^(ack|rej)[[:alnum:]]{1,5}$' \
+      AND ( \
+        ($2 AND (f.origin ILIKE $1 OR (f.dest ILIKE $1 AND f.dest !~ '^[0-9]{0,6}$' AND f.dest <> '*'))) \
+        OR ($3 AND f.text ILIKE $1) \
+        OR ($4 AND (EXISTS (SELECT 1 FROM unnest(f.relays) AS x WHERE x ILIKE $1) \
+            OR (f.msg_id IS NOT NULL AND EXISTS ( \
+                SELECT 1 FROM receptions c, unnest(c.relays) AS y \
+                WHERE c.kind = 'message' AND c.copy > 1 AND c.msg_id = f.msg_id \
+                  AND c.received_at >= f.received_at AND c.received_at <= f.received_at + interval '1 hour' \
+                  AND y ILIKE $1)))) \
+      ) \
+      AND ($5::uuid IS NULL OR (f.received_at, f.id) < (SELECT r.received_at, r.id FROM receptions r WHERE r.id = $5)) \
+    ORDER BY f.received_at DESC, f.id DESC LIMIT $6"
 );
 
 const CHAT_COPIES: &str = concat!(
@@ -309,6 +328,31 @@ impl Store {
         firsts.reverse();
         let copies = self.copies(&firsts).await?;
         Ok((chat::group(firsts, copies), more))
+    }
+
+    pub(crate) async fn chat_search(
+        &self,
+        search: &Search,
+        before: Option<Uuid>,
+        limit: u32,
+    ) -> Result<(Vec<ChatMessage>, bool)> {
+        let rows: Vec<rows::ReceptionRow> = sqlx::query_as(CHAT_SEARCH)
+            .bind(search.pattern())
+            .bind(search.callsign)
+            .bind(search.message)
+            .bind(search.relay)
+            .bind(before)
+            .bind(i64::from(limit) + 1)
+            .fetch_all(&self.pool)
+            .await?;
+        let mut firsts = rows.into_iter().map(rows::reception).collect::<Result<Vec<_>>>()?;
+        let more = firsts.len() > limit as usize;
+        firsts.truncate(limit as usize);
+        firsts.reverse();
+        let copies = self.copies(&firsts).await?;
+        let mut messages = chat::group(firsts, copies);
+        messages.reverse();
+        Ok((messages, more))
     }
 
     pub(crate) async fn chat_message_of(&self, r: &Reception) -> Result<Option<ChatMessage>> {

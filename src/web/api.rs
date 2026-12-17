@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::aprs::Position;
-use crate::chat::{ChatMessage, Target, TargetInfo};
+use crate::chat::{self, ChatMessage, Search, Target, TargetInfo};
 use crate::clock;
 use crate::errors::Result;
 use crate::frame::{Payload, Reception};
@@ -561,6 +561,48 @@ pub(crate) fn chat_page_body(
     }
 }
 
+#[derive(Debug, Serialize, PartialEq)]
+pub(crate) struct ChatSearchResult {
+    #[serde(flatten)]
+    message: ChatMessageView,
+    conversation: Option<TabView>,
+}
+
+#[derive(Debug, Serialize, PartialEq)]
+pub(crate) struct ChatSearchBody {
+    query: String,
+    fields: Vec<&'static str>,
+    messages: Vec<ChatSearchResult>,
+    more: bool,
+}
+
+pub(crate) fn chat_search_body(
+    search: &Search,
+    messages: &[ChatMessage],
+    more: bool,
+    own_call: Option<&str>,
+) -> ChatSearchBody {
+    ChatSearchBody {
+        query: search.text.clone(),
+        fields: search.fields(),
+        messages: messages
+            .iter()
+            .map(|m| {
+                let view = chat_message_view(m, own_call);
+                let conversation = chat::conversation(&view.origin, &view.dest, own_call).map(|t| TabView {
+                    target: t.to_string(),
+                    label: t.label(),
+                });
+                ChatSearchResult {
+                    message: view,
+                    conversation,
+                }
+            })
+            .collect(),
+        more,
+    }
+}
+
 pub(crate) fn chat_event(target: &Target, m: &ChatMessage, own_call: Option<&str>) -> WsMessage {
     WsMessage::Chat {
         target: target.to_string(),
@@ -806,6 +848,30 @@ mod tests {
         assert_eq!(msg["receptions"].as_array().unwrap().len(), 2);
         assert_eq!(msg["receptions"][1]["path"], json!(["BRV", "ALF", "OWN"]));
         assert_eq!(msg["receptions"][0]["rssi"], -137);
+    }
+
+    #[test]
+    fn chat_search_json() {
+        let first = reception(
+            1,
+            Payload::Message {
+                dest: "OWN".into(),
+                text: "hello".into(),
+            },
+        );
+        let m = ChatMessage { first, copies: vec![] };
+        let search = Search::parse(Some("hel"), Some("text")).unwrap();
+        let v = serde_json::to_value(chat_search_body(&search, &[m], false, Some("OWN"))).unwrap();
+        assert_eq!((v["query"].as_str(), v["more"].as_bool()), (Some("hel"), Some(false)));
+        assert_eq!(v["fields"], json!(["text"]));
+        let msg = &v["messages"][0];
+        assert_eq!(msg["text"], "hello");
+        assert_eq!(msg["receptions"].as_array().unwrap().len(), 1);
+        let origin = msg["origin"].as_str().unwrap();
+        assert_eq!(
+            msg["conversation"],
+            json!({"target": format!("callsign:{origin}"), "label": origin})
+        );
     }
 
     #[test]

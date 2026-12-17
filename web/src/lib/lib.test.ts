@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
 import { DEFAULT_CONFIG, pageConfig } from './config';
-import { ago, qrzUrl, snrColor, SNR_COLORS } from './format';
+import { ago, highlight, qrzUrl, snrColor, SNR_COLORS } from './format';
 import { along, bearing, geodesic, wheelPixels, wheelStep, type LonLat } from './geo';
 import { basePaint } from '../components/MapPane';
-import { DEFAULT_AUTO_ZOOM, DEFAULT_OVERLAYS, parseSettings } from './settings';
+import { CHAT_SEARCH_FIELDS, DEFAULT_AUTO_ZOOM, DEFAULT_OVERLAYS, parseSettings } from './settings';
 
 describe('geo', () => {
   it('draws a great circle with continuous longitudes', () => {
@@ -107,6 +107,27 @@ describe('settings', () => {
     expect(s.chatTabs).toEqual([{ target: 'channel:12351', label: '12351' }]);
     expect(parseSettings({ limit: -3 }).limit).toBeNull();
     expect(parseSettings({ map: { lat: 'x' } }).map).toBeNull();
+  });
+});
+
+describe('chat search', () => {
+  it('highlights every match, ignoring case', () => {
+    expect(highlight('Hello hello', 'HEL')).toEqual([
+      { text: 'Hel', match: true },
+      { text: 'lo ', match: false },
+      { text: 'hel', match: true },
+      { text: 'lo', match: false },
+    ]);
+    expect(highlight('abc', 'x')).toEqual([{ text: 'abc', match: false }]);
+    expect(highlight('abc', '  ')).toEqual([{ text: 'abc', match: false }]);
+    expect(highlight('abc', 'abc')).toEqual([{ text: 'abc', match: true }]);
+  });
+
+  it('remembers the fields searched', () => {
+    expect(parseSettings({}).chatSearchIn).toEqual(CHAT_SEARCH_FIELDS);
+    expect(parseSettings({ chatSearchIn: ['relay', 'callsign', 'nope'] }).chatSearchIn).toEqual(['callsign', 'relay']);
+    expect(parseSettings({ chatSearchIn: ['nope'] }).chatSearchIn).toEqual(CHAT_SEARCH_FIELDS);
+    expect(parseSettings({ chatSearchIn: [] }).chatSearchIn).toEqual(CHAT_SEARCH_FIELDS);
   });
 });
 

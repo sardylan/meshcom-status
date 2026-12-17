@@ -21,6 +21,9 @@ export interface AutoZoom {
 
 export const DEFAULT_AUTO_ZOOM: AutoZoom = { enabled: true, mode: 'last' };
 
+export type ChatSearchField = 'callsign' | 'text' | 'relay';
+export const CHAT_SEARCH_FIELDS: ChatSearchField[] = ['callsign', 'text', 'relay'];
+
 export interface Settings {
   view: ViewName;
   limit: number | 'all' | null;
@@ -34,6 +37,7 @@ export interface Settings {
   autoZoom: AutoZoom;
   chatTabs: { target: string; label: string }[];
   chatActive: string | null;
+  chatSearchIn: ChatSearchField[];
   statsRange: StatsRange;
 }
 
@@ -73,6 +77,9 @@ export function parseSettings(raw: unknown): Settings {
       ? s.chatTabs.filter((t): t is { target: string; label: string } => isObject(t) && typeof t.target === 'string' && typeof t.label === 'string')
       : [],
     chatActive: typeof s.chatActive === 'string' ? s.chatActive : null,
+    chatSearchIn: Array.isArray(s.chatSearchIn) && s.chatSearchIn.some((f) => CHAT_SEARCH_FIELDS.includes(f as ChatSearchField))
+      ? CHAT_SEARCH_FIELDS.filter((f) => (s.chatSearchIn as unknown[]).includes(f))
+      : CHAT_SEARCH_FIELDS,
     statsRange: isStatsRange(s.statsRange) ? s.statsRange : DEFAULT_STATS_RANGE,
   };
 }

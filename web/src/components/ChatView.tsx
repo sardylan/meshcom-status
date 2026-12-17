@@ -1,11 +1,11 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 
 import { api } from '../lib/config';
-import { ago, clock } from '../lib/format';
+import { ago, clock, highlight } from '../lib/format';
 import { useLive } from '../lib/live';
-import { saveSettings, settings } from '../lib/settings';
+import { CHAT_SEARCH_FIELDS, saveSettings, settings, type ChatSearchField } from '../lib/settings';
 import { Call, CallList } from './Call';
-import type { ChatMessageView, ChatPage, ChatReceptionView, ChatTab, ChatTargetView } from '../lib/types';
+import type { ChatMessageView, ChatPage, ChatReceptionView, ChatSearchPage, ChatSearchResult, ChatTab, ChatTargetView } from '../lib/types';
 
 const PAGE = 20;
 
@@ -47,7 +47,16 @@ function Via({ r }: { r: ChatReceptionView }) {
   );
 }
 
-function Message({ m, showDest, now }: { m: ChatMessageView; showDest: boolean; now: number }) {
+function Highlighted({ text, query }: { text: string; query?: string }) {
+  if (!query) return <>{text}</>;
+  return (
+    <>
+      {highlight(text, query).map((p, i) => (p.match ? <mark key={i}>{p.text}</mark> : <span key={i}>{p.text}</span>))}
+    </>
+  );
+}
+
+function Message({ m, showDest, now, query }: { m: ChatMessageView; showDest: boolean; now: number; query?: string }) {
   const dest = m.dest === '' || m.dest === '*' ? 'all' : m.dest;
   return (
     <li className={`msg${m.own ? ' own' : ''}`}>
@@ -68,7 +77,9 @@ function Message({ m, showDest, now }: { m: ChatMessageView; showDest: boolean; 
           {ago(m.received_at, now)}
         </span>
       </div>
-      <div className="text">{m.text}</div>
+      <div className="text">
+        <Highlighted text={m.text} query={query} />
+      </div>
       <ul className="vias" title="Paths through which this node received the message">
         {m.receptions.map((r) => (
           <Via key={r.id} r={r} />
@@ -135,6 +146,136 @@ function AddTab({ open, onAdd, onCancel }: { open: string[]; onAdd: (t: ChatTab)
         {error}
       </span>
     </form>
+  );
+}
+
+const FIELD_LABELS: Record<ChatSearchField, string> = { callsign: 'Callsign', text: 'Text', relay: 'Relay node' };
+
+async function fetchSearch(q: string, fields: ChatSearchField[], before: string | null): Promise<ChatSearchPage> {
+  const params = new URLSearchParams({ q, in: fields.join(','), limit: String(PAGE) });
+  if (before) params.set('before', before);
+  const r = await fetch(api(`/chat/search?${params}`));
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return (await r.json()) as ChatSearchPage;
+}
+
+interface SearchState {
+  query: string;
+  results: ChatSearchResult[];
+  more: boolean;
+  loading: boolean;
+  error: string;
+}
+
+function ChatSearch({ onOpen, onClose }: { onOpen: (t: ChatTab) => void; onClose: () => void }) {
+  const [text, setText] = useState('');
+  const [fields, setFields] = useState<ChatSearchField[]>(settings().chatSearchIn);
+  const [state, setState] = useState<SearchState>({ query: '', results: [], more: false, loading: false, error: '' });
+  const [now, setNow] = useState(() => Date.now());
+
+  useEffect(() => {
+    const q = text.trim();
+    if (q.length < 2) {
+      setState({ query: '', results: [], more: false, loading: false, error: '' });
+      return;
+    }
+    let cancelled = false;
+    const t = setTimeout(() => {
+      setState((s) => ({ ...s, loading: true }));
+      fetchSearch(q, fields, null)
+        .then((page) => {
+          if (cancelled) return;
+          setNow(Date.now());
+          setState({ query: q, results: page.messages, more: page.more, loading: false, error: '' });
+        })
+        .catch((e: Error) => !cancelled && setState((s) => ({ ...s, loading: false, error: `search failed (${e.message})` })));
+    }, 300);
+    return () => {
+      cancelled = true;
+      clearTimeout(t);
+    };
+  }, [text, fields]);
+
+  const toggle = (f: ChatSearchField) => {
+    const next = fields.includes(f) ? fields.filter((x) => x !== f) : CHAT_SEARCH_FIELDS.filter((x) => x === f || fields.includes(x));
+    if (!next.length) return;
+    setFields(next);
+    saveSettings({ chatSearchIn: next });
+  };
+
+  const loadMore = async () => {
+    const last = state.results[state.results.length - 1]?.key;
+    if (state.loading || !state.more || !last) return;
+    setState((s) => ({ ...s, loading: true }));
+    try {
+      const page = await fetchSearch(state.query, fields, last);
+      setState((s) => ({
+        ...s,
+        results: [...s.results, ...page.messages.filter((m) => !s.results.some((x) => x.key === m.key))],
+        more: page.more,
+        loading: false,
+        error: '',
+      }));
+    } catch (e) {
+      setState((s) => ({ ...s, loading: false, error: `search failed (${(e as Error).message})` }));
+    }
+  };
+
+  const count = state.results.length;
+  const status = state.error
+    || (state.loading ? 'searching…' : !state.query ? 'Type at least 2 characters.' : count ? `${count}${state.more ? '+' : ''} message${count === 1 ? '' : 's'}` : 'No messages match.');
+
+  return (
+    <>
+      <form className="chat-search-form" role="search" autoComplete="off" onSubmit={(e) => e.preventDefault()}>
+        <input
+          autoFocus
+          type="search"
+          placeholder="Search messages"
+          aria-label="Search messages"
+          value={text}
+          maxLength={64}
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => e.key === 'Escape' && onClose()}
+        />
+        <fieldset>
+          <legend>in</legend>
+          {CHAT_SEARCH_FIELDS.map((f) => (
+            <label key={f}>
+              <input type="checkbox" checked={fields.includes(f)} disabled={fields.length === 1 && fields.includes(f)} onChange={() => toggle(f)} />
+              {FIELD_LABELS[f]}
+            </label>
+          ))}
+        </fieldset>
+        <button type="button" onClick={onClose}>
+          Close
+        </button>
+        <span className="status" role="status">
+          {status}
+        </span>
+      </form>
+      <div className="chat-log">
+        <ul className="chat-messages chat-results">
+          {state.results.map((m) => (
+            <li key={m.key} className="result">
+              <ul>
+                <Message m={m} showDest now={now} query={fields.includes('text') ? state.query : undefined} />
+              </ul>
+              {m.conversation && (
+                <button type="button" className="open-conversation" onClick={() => m.conversation && onOpen(m.conversation)}>
+                  Open conversation {m.conversation.label === 'all' ? 'with all' : m.conversation.label} →
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+        {state.more && (
+          <button type="button" className="chat-more" disabled={state.loading} onClick={() => void loadMore()}>
+            {state.loading ? 'loading…' : 'Older results'}
+          </button>
+        )}
+      </div>
+    </>
   );
 }
 
@@ -262,6 +403,7 @@ export function ChatView({ visible }: { visible: boolean }) {
   const [added, setAdded] = useState<ChatTab[]>(settings().chatTabs);
   const [active, setActive] = useState<string | null>(settings().chatActive);
   const [adding, setAdding] = useState(false);
+  const [searching, setSearching] = useState(false);
 
   const seen = new Set(serverTabs.map((t) => t.target));
   const tabs: Tab[] = [
@@ -269,7 +411,7 @@ export function ChatView({ visible }: { visible: boolean }) {
     ...added.filter((t) => !seen.has(t.target)).map((t) => ({ ...t, added: true })),
   ];
   const activeTab = tabs.find((t) => t.target === active) ?? tabs[0];
-  const target = visible ? (activeTab?.target ?? null) : null;
+  const target = visible && !searching ? (activeTab?.target ?? null) : null;
 
   useEffect(() => {
     if (!visible) return;
@@ -304,6 +446,7 @@ export function ChatView({ visible }: { visible: boolean }) {
       saveSettings({ chatTabs: next });
     }
     setAdding(false);
+    setSearching(false);
     open(tab.target);
   };
 
@@ -334,8 +477,21 @@ export function ChatView({ visible }: { visible: boolean }) {
         <button className="chat-add" title="Add a tab for a channel or a callsign" aria-label="Add a tab" onClick={() => setAdding(true)}>
           +
         </button>
+        <button
+          className="chat-add chat-search-toggle"
+          title="Search the messages by callsign, text or relay node"
+          aria-label="Search messages"
+          aria-pressed={searching}
+          onClick={() => {
+            setSearching(!searching);
+            setAdding(false);
+          }}
+        >
+          ⌕
+        </button>
       </div>
-      {adding && <AddTab open={tabs.map((t) => t.target)} onAdd={add} onCancel={() => setAdding(false)} />}
+      {adding && !searching && <AddTab open={tabs.map((t) => t.target)} onAdd={add} onCancel={() => setAdding(false)} />}
+      {searching && visible && <ChatSearch onOpen={add} onClose={() => setSearching(false)} />}
       {target && <Conversation key={`${target}#${connection}`} target={target} showDest={!target.startsWith('channel:')} />}
     </div>
   );

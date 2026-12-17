@@ -84,6 +84,81 @@ impl fmt::Display for Target {
     }
 }
 
+pub(crate) const MAX_QUERY: usize = 64;
+pub(crate) const SEARCH_FIELDS: [&str; 3] = ["callsign", "text", "relay"];
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Search {
+    pub(crate) text: String,
+    pub(crate) callsign: bool,
+    pub(crate) message: bool,
+    pub(crate) relay: bool,
+}
+
+impl Search {
+    pub(crate) fn parse(q: Option<&str>, fields: Option<&str>) -> Result<Search> {
+        let bad = |what: &'static str, input: &str, reason: &str| Error::Invalid {
+            what,
+            input: input.to_owned(),
+            reason: reason.to_owned(),
+        };
+        let text = q.unwrap_or("").trim();
+        if text.is_empty() || text.chars().count() > MAX_QUERY || text.chars().any(char::is_control) {
+            return Err(bad(
+                "search text",
+                text,
+                "from 1 to 64 characters, no control characters",
+            ));
+        }
+        let fields = fields.unwrap_or("callsign,text,relay");
+        let listed: Vec<&str> = fields.split(',').map(str::trim).filter(|f| !f.is_empty()).collect();
+        if listed.is_empty() || listed.iter().any(|f| !SEARCH_FIELDS.contains(f)) {
+            return Err(bad(
+                "search fields",
+                fields,
+                "a comma-separated list of callsign, text, relay",
+            ));
+        }
+        Ok(Search {
+            text: text.to_owned(),
+            callsign: listed.contains(&"callsign"),
+            message: listed.contains(&"text"),
+            relay: listed.contains(&"relay"),
+        })
+    }
+
+    pub(crate) fn pattern(&self) -> String {
+        let escaped: String = self
+            .text
+            .chars()
+            .flat_map(|c| match c {
+                '\\' | '%' | '_' => vec!['\\', c],
+                _ => vec![c],
+            })
+            .collect();
+        format!("%{escaped}%")
+    }
+
+    pub(crate) fn fields(&self) -> Vec<&'static str> {
+        SEARCH_FIELDS
+            .into_iter()
+            .zip([self.callsign, self.message, self.relay])
+            .filter_map(|(name, on)| on.then_some(name))
+            .collect()
+    }
+}
+
+pub(crate) fn conversation(origin: &str, dest: &str, own: Option<&str>) -> Option<Target> {
+    if is_broadcast(dest) {
+        Some(Target::Broadcast)
+    } else if is_group(dest) {
+        Some(Target::Channel(dest.to_owned()))
+    } else {
+        let other = if own == Some(dest) { origin } else { dest };
+        frame::call(other).ok().map(Target::Callsign)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct ChatMessage {
     pub(crate) first: Reception,
@@ -142,6 +217,58 @@ pub(crate) fn node_groups(setgrc: &str) -> Vec<String> {
         .collect();
     groups.dedup();
     groups
+}
+
+#[cfg(test)]
+mod search_tests {
+    use super::*;
+
+    #[test]
+    fn search_parsing() {
+        let all = Search::parse(Some("  qa0 "), None).unwrap();
+        assert_eq!(all.text, "qa0");
+        assert_eq!(all.fields(), vec!["callsign", "text", "relay"]);
+        let some = Search::parse(Some("x"), Some("relay, text")).unwrap();
+        assert_eq!((some.callsign, some.message, some.relay), (false, true, true));
+        assert_eq!(some.fields(), vec!["text", "relay"]);
+        assert!(Search::parse(None, None).is_err());
+        assert!(Search::parse(Some("   "), None).is_err());
+        assert!(Search::parse(Some(&"a".repeat(65)), None).is_err());
+        assert!(Search::parse(Some("a\nb"), None).is_err());
+        assert!(Search::parse(Some("x"), Some("")).is_err());
+        assert!(Search::parse(Some("x"), Some("text,path")).is_err());
+        assert!(Search::parse(Some(&"è".repeat(64)), None).is_ok());
+    }
+
+    #[test]
+    fn like_pattern_is_escaped() {
+        let p = |q: &str| Search::parse(Some(q), None).unwrap().pattern();
+        assert_eq!(p("abc"), "%abc%");
+        assert_eq!(p("50%_a\\b"), "%50\\%\\_a\\\\b%");
+    }
+
+    #[test]
+    fn conversations() {
+        assert_eq!(conversation("QA0A", "*", None), Some(Target::Broadcast));
+        assert_eq!(conversation("QA0A", "", None), Some(Target::Broadcast));
+        assert_eq!(
+            conversation("QA0A", "12399", None),
+            Some(Target::Channel("12399".into()))
+        );
+        assert_eq!(
+            conversation("QA0A", "QA0B", None),
+            Some(Target::Callsign("QA0B".into()))
+        );
+        assert_eq!(
+            conversation("QA0A", "QA0B", Some("QA0B")),
+            Some(Target::Callsign("QA0A".into()))
+        );
+        assert_eq!(
+            conversation("QA0B", "QA0A", Some("QA0B")),
+            Some(Target::Callsign("QA0A".into()))
+        );
+        assert_eq!(conversation("QA0A", "QA0B-1,*", None), None);
+    }
 }
 
 #[cfg(test)]

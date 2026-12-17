@@ -211,6 +211,40 @@ async fn chat_messages(State(s): State<AppState>, Query(q): Query<MessagesQuery>
     }
 }
 
+#[derive(Debug, Deserialize)]
+struct SearchQuery {
+    q: Option<String>,
+    #[serde(rename = "in")]
+    fields: Option<String>,
+    before: Option<String>,
+    limit: Option<u32>,
+}
+
+async fn chat_search(State(s): State<AppState>, Query(q): Query<SearchQuery>) -> Response {
+    let search = match chat::Search::parse(q.q.as_deref(), q.fields.as_deref()) {
+        Ok(search) => search,
+        Err(e) => return problem(StatusCode::UNPROCESSABLE_ENTITY, e.to_string()),
+    };
+    let before = match q.before.as_deref().map(Uuid::parse_str).transpose() {
+        Ok(b) => b,
+        Err(_) => return problem(StatusCode::UNPROCESSABLE_ENTITY, "before: not a message key (UUID)"),
+    };
+    let limit = q.limit.unwrap_or(chat::PAGE);
+    if !(1..=chat::MAX_PAGE).contains(&limit) {
+        return problem(StatusCode::UNPROCESSABLE_ENTITY, "limit: between 1 and 200");
+    }
+    let own = s.hub.own_call();
+    match s
+        .hub
+        .chat_search(&search, before, limit)
+        .await
+        .and_then(|(messages, more)| json(&api::chat_search_body(&search, &messages, more, own.as_deref())))
+    {
+        Ok(r) => r,
+        Err(e) => e.into_response(),
+    }
+}
+
 async fn websocket(State(s): State<AppState>, upgrade: WebSocketUpgrade) -> Response {
     upgrade.on_upgrade(move |socket| ws::serve(socket, s.hub, s.shutdown))
 }
@@ -309,6 +343,7 @@ fn router(state: AppState, api_prefix: &str) -> Router {
         .route("/public/v1/chat/tabs", get(chat_tabs))
         .route("/public/v1/chat/targets", get(chat_targets))
         .route("/public/v1/chat/messages", get(chat_messages))
+        .route("/public/v1/chat/search", get(chat_search))
         .route("/public/v1/stats", get(stats))
         .route("/public/v1/ws", get(websocket));
     Router::new()

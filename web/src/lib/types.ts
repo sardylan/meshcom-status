@@ -121,6 +121,17 @@ export interface ChatPage {
   more: boolean;
 }
 
+export interface ChatSearchResult extends ChatMessageView {
+  conversation: ChatTab | null;
+}
+
+export interface ChatSearchPage {
+  query: string;
+  fields: string[];
+  messages: ChatSearchResult[];
+  more: boolean;
+}
+
 export type ServerMessage =
   | { type: 'snapshot'; view: ViewChoice; nodes: NodeView[]; frames: FrameView[]; links: LinkView[]; paths: PathView[] }
   | { type: 'frame'; frame: FrameView; dropped: string[]; links: LinkView[]; paths: PathView[] }

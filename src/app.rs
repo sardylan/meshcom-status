@@ -7,7 +7,7 @@ use tokio::sync::{broadcast, mpsc, watch};
 
 use uuid::Uuid;
 
-use crate::chat::{ChatMessage, Target, TargetInfo};
+use crate::chat::{ChatMessage, Search, Target, TargetInfo};
 use crate::config::Config;
 use crate::errors::{Error, Result};
 use crate::frame::{Call, Observation, Reception};
@@ -71,6 +71,15 @@ impl Hub {
 
     pub(crate) fn node_groups(&self) -> Vec<String> {
         self.groups.read().unwrap_or_else(PoisonError::into_inner).clone()
+    }
+
+    pub(crate) async fn chat_search(
+        &self,
+        search: &Search,
+        before: Option<Uuid>,
+        limit: u32,
+    ) -> Result<(Vec<ChatMessage>, bool)> {
+        self.store.chat_search(search, before, limit).await
     }
 
     pub(crate) async fn chat_page(

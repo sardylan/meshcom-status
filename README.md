@@ -117,6 +117,12 @@ messages arrive live. Each message shows who sent it, when, how long ago (update
 received it ("via" relays, RSSI/SNR, time): copies of the same message are shown as one message.
 Acknowledgements (`ack…`) are not shown. The chat is read-only.
 
+**Search** (⌕) looks through every stored message, in any conversation, newest first. The text is
+matched anywhere, ignoring case, in the fields ticked: **Callsign** (the sender, or the addressee
+of a direct message), **Text**, **Relay node** (any relay on any path through which the message
+arrived). Matches in the text are highlighted; each result links to its conversation. The fields
+ticked are saved in the browser.
+
 ## Stats
 
 Statistics of the network over the last 24 hours (default), 7 days, 30 days or all time; the
@@ -216,6 +222,7 @@ Enabling KISS together with the net console counts each frame twice. See
 | `GET /api/public/v1/chat/tabs`  | `{"tabs":[…],"node_groups":[…]}`, default chat tabs          |
 | `GET /api/public/v1/chat/targets` | `?q=<prefix>&limit=20&exclude=<targets>`: channels and callsigns for a new tab, without the excluded ones |
 | `GET /api/public/v1/chat/messages` | `?target=<target>&before=<key>&limit=20`: a page of messages, oldest first, and `more` |
+| `GET /api/public/v1/chat/search` | `?q=<text>&in=callsign,text,relay&before=<key>&limit=20`: messages matching `q` (1 to 64 characters, any case) in the fields of `in` (default all), newest first, each with its `conversation` (`{"target","label"}`, or `null`), and `more` |
 | `GET /api/public/v1/stats`      | `?range=24h\|7d\|30d\|all&tz=<IANA zone>`: statistics of the range (defaults `24h`, `UTC`); `tz` sets the hours of day and the timeline buckets |
 | `GET /api/public/v1/ws`         | WebSocket, see below                                        |
 
