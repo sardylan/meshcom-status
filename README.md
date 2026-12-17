@@ -9,8 +9,10 @@ node, reads every frame the node receives, stores it in PostgreSQL, and shows on
 **which nodes hear which**:
 nodes with their callsign, and geodesic lines with an arrow from the transmitter to the receiver.
 A live **Traffic** list shows every received frame: text messages, position beacons, HEY beacons,
-control frames and anything else. A **Chat** view shows the text messages as conversations, and a **Stats** view
-charts the network's activity.
+control frames and anything else, with the copies of a frame received through other paths as one
+entry, and frames sent from the internet (apps, web clients, servers) marked as such. A **Chat**
+view shows the text messages as conversations, and a **Stats** view charts the network's
+activity.
 
 The page has three views, switched from the top bar: **Map**, **Chat** and **Stats**. The top bar
 also shows the node's callsign and the WebSocket state; the footer, shared by every view, shows the
@@ -22,17 +24,24 @@ without the SSID (`QX0ABC-11` opens `qrz.com/db/QX0ABC`). Groups and "all" are n
 ## Screenshots
 
 The screenshots show demo data: real traffic patterns, with fictitious callsigns, messages and
-station positions.
+station positions (placed at random in Sardinia, as an example).
 
-**Map**: who hears whom, with the live traffic list.
+**Map**: who hears whom, with the live traffic list; copies of a frame are one entry.
 
 ![Map view](doc/img/map.png)
+
+**Path of a frame**: a time beacon from the internet (**NET**), received three times. The copies
+are listed in order of reception, and the path details say that the gateway got the frame over the
+internet and put it on the radio.
+
+![Path of a frame from the internet](doc/img/path.png)
 
 **Chat**: one tab per conversation, every copy of a message with its path and signal.
 
 ![Chat view](doc/img/chat.png)
 
-**Stats**: activity over time, frame types, relays, signal, busiest stations.
+**Stats**: activity over time, frame types, share of frames from the internet, relays, signal,
+busiest stations and gateways.
 
 ![Stats view](doc/img/stats.png)
 
@@ -122,6 +131,7 @@ One tab per conversation:
 A tab opens on the last 20 messages, newest at the bottom; older ones load while scrolling up. New
 messages arrive live. Each message shows who sent it, when, how long ago (updated live), and every path through which the node
 received it ("via" relays, RSSI/SNR, time): copies of the same message are shown as one message.
+Messages sent from the internet (an app, a web client or a server) are marked **NET**.
 Acknowledgements (`ack…`) are not shown. The chat is read-only.
 
 **Search** (⌕) looks through every stored message, in any conversation, newest first. The text is
@@ -471,6 +481,15 @@ empty by default, a header the answer already has is kept.
 ```
 
 ## Development
+
+Images (`doc/img/`) are stored with [Git LFS](https://git-lfs.com/) (`.gitattributes` tracks
+`*.png`, `*.jpg`, `*.jpeg`, `*.gif`, `*.webp`). Install it once before cloning, or fetch them
+afterwards; the build does not need them:
+
+```bash
+git lfs install
+git lfs pull
+```
 
 ```bash
 cargo test

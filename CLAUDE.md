@@ -55,6 +55,9 @@ in [`README.md`](README.md).
 - Values derived from a reception (route and gateway, copy number and `first_id`) are computed
   once when it is stored, and filled once for older rows by the migration that adds them. Reads
   never recompute or guess them, and nothing in the code is specific to one node or region.
+- Images are stored with Git LFS (`.gitattributes`: png, jpg, jpeg, gif, webp). README screenshots
+  (`doc/img/`, 1440×900) show anonymised demo data only: fake Q-prefixed callsigns, neutral texts,
+  random positions in Sardinia as an example; never real callsigns, texts or positions.
 - Unit tests never touch the database: the SQL layer (`src/store/mod.rs`) stays thin, row
   conversions (`src/store/rows.rs`) are pure and tested.
 
