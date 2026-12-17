@@ -52,6 +52,9 @@ in [`README.md`](README.md).
   and compiler directives, shebangs, `# syntax=`, the usage header of `packaging/deb/build.sh`,
   the header comments of `docker/compose.yml` and of the CI workflow, `docker/env.example`, the
   lintian overrides. SQL migrations are never edited.
+- Values derived from a reception (route and gateway, copy number and `first_id`) are computed
+  once when it is stored, and filled once for older rows by the migration that adds them. Reads
+  never recompute or guess them, and nothing in the code is specific to one node or region.
 - Unit tests never touch the database: the SQL layer (`src/store/mod.rs`) stays thin, row
   conversions (`src/store/rows.rs`) are pure and tested.
 

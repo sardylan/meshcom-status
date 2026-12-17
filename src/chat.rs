@@ -165,21 +165,16 @@ pub(crate) struct ChatMessage {
     pub(crate) copies: Vec<Reception>,
 }
 
-const COPY_WINDOW_US: u64 = 3_600_000_000;
-
 pub(crate) fn group(firsts: Vec<Reception>, mut copies: Vec<Reception>) -> Vec<ChatMessage> {
-    copies.sort_by_key(|c| c.at);
+    copies.sort_by_key(|c| (c.at, c.copy));
     let mut messages: Vec<ChatMessage> = firsts
         .into_iter()
         .map(|first| ChatMessage { first, copies: vec![] })
         .collect();
     copies.into_iter().for_each(|c| {
-        let owner = messages.iter_mut().rev().find(|m| {
-            m.first.frame.msg_id.is_some()
-                && m.first.frame.msg_id == c.frame.msg_id
-                && m.first.at <= c.at
-                && c.at - m.first.at <= COPY_WINDOW_US
-        });
+        let owner = messages
+            .iter_mut()
+            .find(|m| m.first.frame.msg_id.is_some() && m.first.id == c.first);
         if let Some(m) = owner {
             m.copies.push(c);
         }
@@ -280,6 +275,7 @@ mod tests {
     fn msg(id: u128, at: u64, copy: u32, msg_id: Option<u32>, origin: &str, dest: &str, text: &str) -> Reception {
         Reception {
             id: Uuid::from_u128(id),
+            first: Uuid::from_u128(id),
             route: crate::origin::Origin::Relayed,
             at,
             copy,
@@ -360,11 +356,15 @@ mod tests {
             msg(1, 10, 1, Some(7), "A1A", "123", "a"),
             msg(2, 20, 1, Some(8), "A1A", "123", "b"),
         ];
+        let copy_of = |first: u128, r: Reception| Reception {
+            first: Uuid::from_u128(first),
+            ..r
+        };
         let copies = vec![
-            msg(4, 25, 2, Some(8), "A1A", "123", "b"),
-            msg(3, 12, 2, Some(7), "A1A", "123", "a"),
-            msg(5, 30, 2, Some(9), "A1A", "123", "c"),
-            msg(6, 10 + COPY_WINDOW_US + 1, 2, Some(7), "A1A", "123", "a"),
+            copy_of(2, msg(4, 25, 2, Some(8), "A1A", "123", "b")),
+            copy_of(1, msg(3, 12, 2, Some(7), "A1A", "123", "a")),
+            copy_of(99, msg(5, 30, 2, Some(9), "A1A", "123", "c")),
+            copy_of(98, msg(6, 40, 2, Some(7), "A1A", "123", "a")),
         ];
         let grouped = group(firsts, copies);
         assert_eq!(grouped.len(), 2);
@@ -382,7 +382,10 @@ mod tests {
     fn messages_without_id_have_no_copies() {
         let grouped = group(
             vec![msg(1, 10, 1, None, "A1A", "*", "x")],
-            vec![msg(2, 11, 2, None, "A1A", "*", "x")],
+            vec![Reception {
+                first: Uuid::from_u128(1),
+                ..msg(2, 11, 2, None, "A1A", "*", "x")
+            }],
         );
         assert!(grouped[0].copies.is_empty());
     }

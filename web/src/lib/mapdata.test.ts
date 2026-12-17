@@ -55,7 +55,7 @@ describe('map data', () => {
   it('finds what auto-zoom fits to, per mode', () => {
     const more = { ...nodes, D1D: node('D1D', 11), E1E: node('E1E', 12) };
     const frame = (id: string, path: string[]): FrameView => ({
-      id, received_at: '2026-11-18T12:00:00Z', source: 'console', copy: 1, origin: path[0] as string, relays: path.slice(1),
+      id, received_at: '2026-11-18T12:00:00Z', source: 'console', copy: 1, first_id: id, origin: path[0] as string, relays: path.slice(1),
       path, rssi: null, snr: null, hw: null, firmware: null, kind: 'other', route: { kind: 'direct' },
     });
     const frames = [frame('2', ['A1A', 'B1B', 'C1C']), frame('1', ['E1E'])];

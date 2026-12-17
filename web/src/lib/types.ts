@@ -58,6 +58,7 @@ export interface FrameView {
   source: string;
   msg_id?: string;
   copy: number;
+  first_id: string;
   origin: string;
   relays: string[];
   path: string[];

@@ -10,6 +10,7 @@ const frame = (id: string): FrameView => ({
   received_at: '2026-11-18T12:00:00Z',
   source: 'console',
   copy: 1,
+  first_id: id,
   origin: 'A1A',
   relays: [],
   path: ['A1A'],

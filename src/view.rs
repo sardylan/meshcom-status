@@ -88,6 +88,7 @@ mod tests {
     fn rx(payload: Payload, copy: u32) -> Reception {
         Reception {
             id: uuid::Uuid::from_u128(1),
+            first: uuid::Uuid::from_u128(1),
             route: crate::origin::Origin::Relayed,
             at: 1,
             copy,

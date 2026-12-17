@@ -249,6 +249,7 @@ pub(crate) struct FrameView {
     #[serde(skip_serializing_if = "Option::is_none")]
     msg_id: Option<String>,
     copy: u32,
+    first_id: Uuid,
     origin: String,
     relays: Vec<String>,
     path: Vec<String>,
@@ -334,6 +335,7 @@ pub(crate) fn frame_view(r: Reception) -> FrameView {
         source: f.source.as_str(),
         msg_id: f.msg_id.map(|id| format!("{id:08X}")),
         copy: r.copy,
+        first_id: r.first,
         origin: f.origin,
         relays: f.relays,
         path: r.path,
@@ -754,6 +756,7 @@ mod tests {
     fn reception(id: u128, payload: Payload) -> Reception {
         Reception {
             id: Uuid::from_u128(id),
+            first: Uuid::from_u128(id),
             route: crate::origin::Origin::Relayed,
             at: T + 123_456,
             copy: 2,
@@ -798,7 +801,7 @@ mod tests {
     fn hey_frame_json() {
         assert_eq!(
             serde_json::to_value(frame_view(reception(5, hey()))).unwrap(),
-            json!({"id":"00000000-0000-0000-0000-000000000005","received_at":"2026-11-13T10:15:03.123456Z","source":"console","msg_id":"4598211D","copy":2,
+            json!({"id":"00000000-0000-0000-0000-000000000005","received_at":"2026-11-13T10:15:03.123456Z","source":"console","msg_id":"4598211D","copy":2,"first_id":"00000000-0000-0000-0000-000000000005",
                    "origin":"BRV","relays":["ECH"],"path":["BRV","ECH","OWN"],"rssi":-137,"snr":-19,"hw":3,
                    "firmware":"4.40a","kind":"hey","neighbours":7,"hops":[{"hw":3,"rssi":-109,"snr":-7}],
                    "route":{"kind":"relayed"}})

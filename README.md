@@ -148,8 +148,11 @@ has a hover tooltip and a table view.
 PostgreSQL keeps everything, forever. Primary keys are UUIDs and times are stored in UTC
 (`timestamp` without time zone); the API sends times as ISO 8601 with `Z`.
 
-- `receptions`: every reception, with its time, source, message ID, copy number, origin, relays,
-  path, signal, origin hardware/firmware and payload (message text, position, HEY hop reports...).
+- `receptions`: every reception, with its time, source, message ID, copy number and link to the
+  first reception, origin, relays, path, route (direct, relayed, from the internet and its
+  gateway), signal, origin hardware/firmware, MeshCom header and payload (message text, position,
+  HEY hop reports...). Values derived from older data are computed once, by the migration that
+  adds them.
 - `nodes`: the latest state of every node (position, hardware, firmware, frames sent, last seen,
   and which one is this node).
 
@@ -205,11 +208,12 @@ The side panel lists the frames of the window, newest first:
   (nodes without GPS or NTP set their clock from them; the time is UTC, despite the name, and is
   shown in UTC and local time), `{SET}` hop settings, `{MCP}` remote commands. Nodes never
   forward them as text. They are not chat: the Chat view and the message counts leave them out.
-- The same frame received again through other paths is one entry, marked **received 3×**: the
-  receptions with the same MeshCom message ID and sender within 10 minutes of the first (copies
-  arrive within seconds; IDs are reused later). Opening the entry lists the copies in order of
-  reception, with their relays and signal; picking one draws its path on the map and shows its
-  details.
+- The same frame received again through other paths is one entry, marked **received 3×**. A
+  reception is a copy when the same sender's frame with the same MeshCom message ID arrived less
+  than 10 minutes before it (copies arrive within seconds; IDs are reused later). The server links
+  each copy to the first reception when it stores it, so grouping never guesses. Opening the
+  entry lists the copies in order of reception, with their relays and signal; picking one draws
+  its path on the map and shows its details.
 - Where a frame comes from: the sender is always the node that created it (relays add their call
   to the path, they never replace the sender); no relay means the node heard the sender directly.
   A sender with hardware 0 is an app, a web client or a server, with no radio: the frame came

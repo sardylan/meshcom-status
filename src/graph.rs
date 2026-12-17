@@ -267,6 +267,7 @@ mod tests {
         let path = chain(&f, own).0;
         Reception {
             id: Uuid::from_u128(id),
+            first: Uuid::from_u128(id),
             route: crate::origin::Origin::Relayed,
             at,
             copy: 1,
@@ -349,6 +350,7 @@ mod tests {
         assert_eq!(hop_signals(&rx(1, 1, hey, None)), vec![Some(s(-109, -7))]);
         let broken = Reception {
             id: Uuid::from_u128(1),
+            first: Uuid::from_u128(1),
             route: crate::origin::Origin::Relayed,
             at: 1,
             copy: 1,
@@ -434,6 +436,7 @@ mod tests {
         assert_eq!(path, vec!["A1A", "B1B", "OWN"]);
         let changed = nodes.apply(&Reception {
             id: Uuid::from_u128(1),
+            first: Uuid::from_u128(1),
             route: crate::origin::Origin::Relayed,
             at: 5,
             copy: 1,

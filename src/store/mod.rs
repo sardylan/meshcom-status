@@ -18,19 +18,25 @@ macro_rules! reception_columns {
     () => {
         "id, (extract(epoch FROM received_at) * 1000000)::int8 AS at_us, source, msg_id, copy, origin, relays, \
          path, rssi, snr, hw, firmware, kind, dest, text, lat, lon, alt_m, neighbours, hops, type_char, \
-         header_flags, last_hw, route, gateway"
+         header_flags, last_hw, route, gateway, first_id"
     };
 }
 
 const INSERT_RECEPTION: &str = "\
-    INSERT INTO receptions (received_at, source, msg_id, copy, origin, relays, path, rssi, snr, hw, firmware, \
-        kind, dest, text, lat, lon, alt_m, neighbours, hops, type_char, header_flags, last_hw, route, gateway) \
-    VALUES (timestamp 'epoch' + $1::float8 * interval '1 microsecond', $2, $3, \
-        CASE WHEN $3::int8 IS NULL THEN 1 ELSE 1 + (SELECT count(*) FROM receptions r WHERE r.msg_id = $3 \
-            AND r.received_at > timestamp 'epoch' + $1::float8 * interval '1 microsecond' - interval '1 hour' \
-            AND r.received_at <= timestamp 'epoch' + $1::float8 * interval '1 microsecond')::int4 END, \
-        $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23) \
-    RETURNING id, copy";
+    WITH fresh AS (SELECT gen_random_uuid() AS id), \
+    previous AS ( \
+        SELECT first_id, copy FROM receptions \
+        WHERE $3::int8 IS NOT NULL AND msg_id = $3 AND origin = $4 \
+          AND received_at >= timestamp 'epoch' + $1::float8 * interval '1 microsecond' - interval '10 minutes' \
+          AND received_at <= timestamp 'epoch' + $1::float8 * interval '1 microsecond' \
+        ORDER BY received_at DESC, copy DESC LIMIT 1) \
+    INSERT INTO receptions (id, first_id, copy, received_at, source, msg_id, origin, relays, path, rssi, snr, hw, \
+        firmware, kind, dest, text, lat, lon, alt_m, neighbours, hops, type_char, header_flags, last_hw, route, gateway) \
+    SELECT fresh.id, coalesce(previous.first_id, fresh.id), coalesce(previous.copy + 1, 1), \
+        timestamp 'epoch' + $1::float8 * interval '1 microsecond', $2, $3, \
+        $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23 \
+    FROM fresh LEFT JOIN previous ON true \
+    RETURNING id, copy, first_id";
 
 const SELECT_RECEPTIONS: &str = concat!(
     "SELECT * FROM ( SELECT ",
@@ -179,9 +185,7 @@ const CHAT_SEARCH: &str = concat!(
         OR ($4 AND (EXISTS (SELECT 1 FROM unnest(f.relays) AS x WHERE x ILIKE $1) \
             OR (f.msg_id IS NOT NULL AND EXISTS ( \
                 SELECT 1 FROM receptions c, unnest(c.relays) AS y \
-                WHERE c.kind = 'message' AND c.copy > 1 AND c.msg_id = f.msg_id \
-                  AND c.received_at >= f.received_at AND c.received_at <= f.received_at + interval '1 hour' \
-                  AND y ILIKE $1)))) \
+                WHERE c.first_id = f.id AND c.copy > 1 AND y ILIKE $1)))) \
       ) \
       AND ($5::uuid IS NULL OR (f.received_at, f.id) < (SELECT r.received_at, r.id FROM receptions r WHERE r.id = $5)) \
     ORDER BY f.received_at DESC, f.id DESC LIMIT $6"
@@ -191,20 +195,15 @@ const CHAT_COPIES: &str = concat!(
     "SELECT ",
     reception_columns!(),
     " FROM receptions \
-    WHERE kind = 'message' AND copy > 1 AND msg_id = ANY($1) \
-      AND received_at >= timestamp 'epoch' + $2::float8 * interval '1 microsecond' \
-      AND received_at <= timestamp 'epoch' + $3::float8 * interval '1 microsecond' + interval '1 hour' \
-    ORDER BY received_at, id"
+    WHERE copy > 1 AND first_id = ANY($1) \
+    ORDER BY received_at, copy, id"
 );
 
 const CHAT_FIRST_OF: &str = concat!(
     "SELECT ",
     reception_columns!(),
     " FROM receptions \
-    WHERE kind = 'message' AND copy = 1 AND msg_id = $1 \
-      AND received_at <= timestamp 'epoch' + $2::float8 * interval '1 microsecond' \
-      AND received_at >= timestamp 'epoch' + $2::float8 * interval '1 microsecond' - interval '1 hour' \
-    ORDER BY received_at DESC, id DESC LIMIT 1"
+    WHERE id = $1 AND kind = 'message'"
 );
 
 const CHAT_CHANNELS: &str = "\
@@ -279,7 +278,7 @@ impl Store {
 
     pub(crate) async fn insert_reception(&self, at: u64, path: &[Call], frame: &Frame) -> Result<Reception> {
         let c = rows::columns(frame);
-        let (id, copy): (Uuid, i32) = sqlx::query_as(INSERT_RECEPTION)
+        let (id, copy, first): (Uuid, i32, Uuid) = sqlx::query_as(INSERT_RECEPTION)
             .bind(at as f64)
             .bind(c.source)
             .bind(c.msg_id)
@@ -309,6 +308,7 @@ impl Store {
             id,
             at,
             copy: u32::try_from(copy).unwrap_or(1),
+            first,
             path: path.to_vec(),
             frame: frame.clone(),
             route: origin::origin(frame),
@@ -347,19 +347,15 @@ impl Store {
     }
 
     async fn copies(&self, firsts: &[Reception]) -> Result<Vec<Reception>> {
-        let ids: Vec<i64> = firsts.iter().filter_map(|r| r.frame.msg_id.map(i64::from)).collect();
-        let (Some(from), Some(to)) = (firsts.iter().map(|r| r.at).min(), firsts.iter().map(|r| r.at).max()) else {
-            return Ok(vec![]);
-        };
+        let ids: Vec<Uuid> = firsts
+            .iter()
+            .filter(|r| r.frame.msg_id.is_some())
+            .map(|r| r.id)
+            .collect();
         if ids.is_empty() {
             return Ok(vec![]);
         }
-        let rows: Vec<rows::ReceptionRow> = sqlx::query_as(CHAT_COPIES)
-            .bind(ids)
-            .bind(from as f64)
-            .bind(to as f64)
-            .fetch_all(&self.pool)
-            .await?;
+        let rows: Vec<rows::ReceptionRow> = sqlx::query_as(CHAT_COPIES).bind(ids).fetch_all(&self.pool).await?;
         rows.into_iter().map(rows::reception).collect()
     }
 
@@ -411,11 +407,10 @@ impl Store {
     }
 
     pub(crate) async fn chat_message_of(&self, r: &Reception) -> Result<Option<ChatMessage>> {
-        let first = match r.frame.msg_id {
-            Some(id) if r.copy > 1 => {
+        let first = match r.copy {
+            2.. => {
                 let row: Option<rows::ReceptionRow> = sqlx::query_as(CHAT_FIRST_OF)
-                    .bind(i64::from(id))
-                    .bind(r.at as f64)
+                    .bind(r.first)
                     .fetch_optional(&self.pool)
                     .await?;
                 match row {

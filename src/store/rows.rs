@@ -44,6 +44,7 @@ pub(super) struct ReceptionRow {
     pub(super) last_hw: Option<i16>,
     pub(super) route: String,
     pub(super) gateway: Option<String>,
+    pub(super) first_id: Uuid,
 }
 
 #[derive(Debug, PartialEq)]
@@ -256,6 +257,7 @@ pub(super) fn reception(row: ReceptionRow) -> Result<Reception> {
         id: row.id,
         at: micros(row.at_us, "received_at")?,
         copy: u32::try_from(row.copy).map_err(|_| bad("copy", row.copy, "negative"))?,
+        first: row.first_id,
         path: row.path,
         route: origin::stored(&row.route, row.gateway.clone()).ok_or_else(|| bad("route", &row.route, "unknown"))?,
         frame: Frame {
@@ -400,6 +402,7 @@ mod tests {
         let c = columns(f);
         ReceptionRow {
             id: Uuid::from_u128(7),
+            first_id: Uuid::from_u128(7),
             at_us: 1_794_564_903_123_456,
             source: c.source.into(),
             msg_id: c.msg_id,
