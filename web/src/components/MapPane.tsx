@@ -13,7 +13,7 @@ import MapGL, {
 import type { RasterLayerSpecification, StyleSpecification } from 'maplibre-gl';
 
 import { CONFIG, type BaseMap } from '../lib/config';
-import { ago, SNR_COLORS } from '../lib/format';
+import { ago, byRadio, SNR_COLORS } from '../lib/format';
 import { useLive } from '../lib/live';
 import { wheelPixels, wheelStep } from '../lib/geo';
 import { EMPTY, autoZoomTargets, chainDrawing, chainsDrawing, linksDrawing, pathsThrough, positions, type Drawing } from '../lib/mapdata';
@@ -133,8 +133,10 @@ function Lines({ id, drawing, color, width, dashed, on, arrows }: { id: string; 
 
 function NodePopup({ node }: { node: NodeView }) {
   const { links } = useLive();
-  const hears = links.filter((l) => l.to === node.call).map((l) => l.from);
-  const heardBy = links.filter((l) => l.from === node.call).map((l) => l.to);
+  const hears = links.filter((l) => l.to === node.call && byRadio(l)).map((l) => l.from);
+  const heardBy = links.filter((l) => l.from === node.call && byRadio(l)).map((l) => l.to);
+  const fromInternet = links.filter((l) => l.to === node.call && l.internet > 0).map((l) => l.from);
+  const toInternet = links.filter((l) => l.from === node.call && l.internet > 0).map((l) => l.to);
   const p = node.position;
   const rows: [string, ReactNode][] = [
     ['Position', p ? `${p.lat.toFixed(5)}, ${p.lon.toFixed(5)}${p.alt_m != null ? `, ${p.alt_m} m` : ''}` : 'unknown'],
@@ -144,6 +146,8 @@ function NodePopup({ node }: { node: NodeView }) {
     ['Last seen', ago(node.last_seen)],
     ['Hears', hears.length ? <CallList calls={hears} sep=", " /> : '—'],
     ['Heard by', heardBy.length ? <CallList calls={heardBy} sep=", " /> : '—'],
+    ...(fromInternet.length ? ([['From the internet', <CallList calls={fromInternet} sep=", " />]] as [string, ReactNode][]) : []),
+    ...(toInternet.length ? ([['Gateways', <CallList calls={toInternet} sep=", " />]] as [string, ReactNode][]) : []),
   ];
   return (
     <div className="popup">

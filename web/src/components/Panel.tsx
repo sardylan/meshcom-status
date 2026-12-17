@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 
 import { CONFIG } from '../lib/config';
 import { groupCopies, type FrameGroup } from '../lib/copies';
-import { ago, clock, headerText, INTERNET_TITLE, KIND_LABEL, reportDetails, routeText, signalText, SNR_COLORS } from '../lib/format';
+import { ago, byRadio, clock, headerText, INTERNET_COLOR, INTERNET_TITLE, KIND_LABEL, reportDetails, routeText, signalText, SNR_COLORS } from '../lib/format';
 import { useLive } from '../lib/live';
 import { saveSettings, settings, type PanelTab } from '../lib/settings';
 import { KINDS, type FrameView, type Kind } from '../lib/types';
@@ -190,6 +190,10 @@ function Legend() {
           signal not measured
         </li>
         <li>
+          <i style={{ background: INTERNET_COLOR }} />
+          from the internet: the gateway (B) got the frame of A, an app, a web client or a server, over the internet
+        </li>
+        <li>
           <i style={{ background: '#2563eb' }} />
           selected path / newest frame
         </li>
@@ -307,8 +311,8 @@ export function Panel({ selectedFrameId, onSelectFrame, onFocusNode }: Props) {
         <section className="tab">
           <ul className="nodes">
             {nodes.map((n) => {
-              const hears = live.links.filter((l) => l.to === n.call).length;
-              const heardBy = live.links.filter((l) => l.from === n.call).length;
+              const hears = live.links.filter((l) => l.to === n.call && byRadio(l)).length;
+              const heardBy = live.links.filter((l) => l.from === n.call && byRadio(l)).length;
               return (
                 <li key={n.call} className={`${n.own ? 'own' : ''} ${n.position ? '' : 'nopos'}`} onClick={() => onFocusNode(n.call)}>
                   <span className="call">

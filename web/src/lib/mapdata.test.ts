@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { SNR_COLORS } from './format';
+import { INTERNET_COLOR, SNR_COLORS } from './format';
 import { autoZoomTargets, chainDrawing, linksDrawing, pathsThrough, positions } from './mapdata';
 import type { FrameView, LinkView, NodeView, PathView } from './types';
 
@@ -17,14 +17,21 @@ const node = (call: string, lat: number | null, lon = -30): NodeView => ({
 const nodes = Object.fromEntries([node('A1A', 10), node('B1B', 10.5), node('C1C', null)].map((n) => [n.call, n]));
 
 const link = (from: string, to: string, snr: number | null): LinkView => ({
-  from, to, count: 1, last_seen: '2026-11-18T12:00:00Z', rssi: snr === null ? null : -100, snr, signal_seen: null,
+  from, to, count: 1, internet: 0, last_seen: '2026-11-18T12:00:00Z', rssi: snr === null ? null : -100, snr, signal_seen: null,
 });
 
 const path = (calls: string[], last: string): PathView => ({
-  calls, count: 1, first_seen: last, last_seen: last, hops: [], kinds: { message: 0, position: 0, hey: 0, control: 0, other: 0 },
+  calls, count: 1, first_seen: last, last_seen: last, hops: [], internet: 0, kinds: { message: 0, position: 0, hey: 0, control: 0, other: 0 },
 });
 
 describe('map data', () => {
+  it('colours links crossed only over the internet apart', () => {
+    const d = linksDrawing([{ ...link('A1A', 'B1B', null), internet: 1 }, { ...link('B1B', 'A1A', null), internet: 0 }], nodes);
+    const props = d.lines.features.map((f) => f.properties);
+    expect(props[0]).toMatchObject({ color: INTERNET_COLOR, measured: true });
+    expect(props[1]?.measured).toBe(false);
+  });
+
   it('draws only links with both ends placed', () => {
     const d = linksDrawing([link('A1A', 'B1B', 6), link('B1B', 'C1C', null)], nodes);
     expect(d.lines.features).toHaveLength(1);

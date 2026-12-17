@@ -67,6 +67,14 @@ export function reportDetails(r: PositionReport | undefined): string[] {
   ]);
 }
 
+export const INTERNET_COLOR = '#0e7490';
+
+export type HopKind = 'radio' | 'internet' | 'mixed';
+
+export const hopKind = (internet: number, count: number): HopKind => (internet === 0 ? 'radio' : internet >= count ? 'internet' : 'mixed');
+
+export const byRadio = (l: { internet: number; count: number }): boolean => l.internet < l.count;
+
 export const INTERNET_TITLE = 'Sent from an app, a web client or a server (no radio), put on the radio by a gateway';
 
 export const routeText = (r: Route | undefined): string | null =>

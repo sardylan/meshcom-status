@@ -21,7 +21,7 @@ const frame = (id: string): FrameView => ({
   kind: 'other', route: { kind: 'direct' },
 });
 
-const link: LinkView = { from: 'A1A', to: 'B1B', count: 1, last_seen: '2026-11-18T12:00:00Z', rssi: null, snr: null, signal_seen: null };
+const link: LinkView = { from: 'A1A', to: 'B1B', count: 1, internet: 0, last_seen: '2026-11-18T12:00:00Z', rssi: null, snr: null, signal_seen: null };
 
 const empty = { status: 'open' as const, nodes: {}, links: [], paths: [], frames: [], fresh: null };
 

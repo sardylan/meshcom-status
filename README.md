@@ -63,6 +63,13 @@ Every received frame carries its path: the origin, then each relay that retransm
 server turns each consecutive pair into a link **A → B**, meaning *B heard A*. When the node
 measured the signal itself, a last link goes from the last transmitter to the node.
 
+The exception is a frame from the internet (sender hardware 0: an app, a web client or a
+server): its first link means that the gateway received it over the internet and put it on the
+radio. Such links are drawn in their own colour, the path details say so, and they do not count
+as "hears" / "heard by" in the node details, which list them as gateways and internet senders
+instead. A link used both ways (a sender on an app and on a radio) says how many frames came
+over the internet.
+
 The map uses MapLibre GL. The **Layers** button (top left) chooses the base map (OpenStreetMap,
 OpenTopoMap, Esri satellite by default; configurable with `web.base_maps`) and turns the overlays
 on and off: links, nodes, callsign labels, path highlights. The base map is dimmed (darker, less
@@ -259,7 +266,8 @@ default 30), `kinds` (comma-separated `message,position,hey,control,other`, defa
 (`true`/`false`, default `true`). A bad value is answered with `422` and a Problem Details body.
 Every frame, and every chat message, has a `route`: `{"kind":"direct"}`, `{"kind":"relayed"}` or
 `{"kind":"internet","gateway":"<call>"}`; frames from the net console also have a `header`
-(`flags`, `last_hw`, `max_hop`, `gateway_handled`).
+(`flags`, `last_hw`, `max_hop`, `gateway_handled`). Links and paths have `internet`: how many of
+their frames crossed the first link over the internet.
 
 WebSocket:
 

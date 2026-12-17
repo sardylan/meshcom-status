@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { DEFAULT_CONFIG, pageConfig } from './config';
-import { ago, controlSummary, headerText, highlight, qrzUrl, reportDetails, reportSummary, routeText, SNR_COLORS, snrColor } from './format';
+import { ago, byRadio, controlSummary, headerText, highlight, hopKind, qrzUrl, reportDetails, reportSummary, routeText, SNR_COLORS, snrColor } from './format';
 import { along, bearing, geodesic, wheelPixels, wheelStep, type LonLat } from './geo';
 import { basePaint } from '../components/MapPane';
 import { CHAT_SEARCH_FIELDS, DEFAULT_AUTO_ZOOM, DEFAULT_OVERLAYS, parseSettings } from './settings';
@@ -70,6 +70,15 @@ describe('format', () => {
 });
 
 describe('frame routes', () => {
+  it('tells radio hops from internet hops', () => {
+    expect(hopKind(0, 3)).toBe('radio');
+    expect(hopKind(3, 3)).toBe('internet');
+    expect(hopKind(1, 3)).toBe('mixed');
+    expect(byRadio({ internet: 2, count: 2 })).toBe(false);
+    expect(byRadio({ internet: 1, count: 2 })).toBe(true);
+    expect(byRadio({ internet: 0, count: 2 })).toBe(true);
+  });
+
   it('says where a frame came from', () => {
     expect(routeText({ kind: 'internet', gateway: 'QA0GW' })).toBe('from the internet, put on the radio by QA0GW');
     expect(routeText({ kind: 'internet' })).toBe('from the internet');

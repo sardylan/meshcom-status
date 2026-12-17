@@ -1,6 +1,6 @@
 import type { Feature, FeatureCollection, LineString, Point } from 'geojson';
 
-import { snrColor, linkKey } from './format';
+import { byRadio, INTERNET_COLOR, linkKey, snrColor } from './format';
 import { along, geodesic, type LonLat } from './geo';
 import type { AutoZoomMode } from './settings';
 import type { FrameView, LinkView, NodeView, PathView } from './types';
@@ -51,7 +51,8 @@ export function linksDrawing(links: LinkView[], nodes: Record<string, NodeView>)
       const b = lonLat(l.to, nodes);
       if (!a || !b) return [];
       const both = present.has(linkKey(l.to, l.from));
-      const props = { from: l.from, to: l.to, color: snrColor(l.snr), measured: l.snr !== null };
+      const radio = byRadio(l);
+      const props = { from: l.from, to: l.to, color: radio ? snrColor(l.snr) : INTERNET_COLOR, measured: !radio || l.snr !== null };
       return [segment(a, b, props, both ? 0.65 : 0.5)];
     }),
   );

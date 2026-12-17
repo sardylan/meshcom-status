@@ -1,6 +1,7 @@
 import { Fragment } from 'react';
 
-import { ago, clock, controlSummary, KIND_LABEL, pathKey, reportSummary, signalText, snrColor } from '../lib/format';
+import { ago, clock, controlSummary, hopKind, INTERNET_COLOR, KIND_LABEL, pathKey, reportSummary, signalText, snrColor } from '../lib/format';
+import type { HopKind } from '../lib/format';
 import { useLive } from '../lib/live';
 import { pathsThrough } from '../lib/mapdata';
 import type { FrameView, KindsView, NodeView, PathView } from '../lib/types';
@@ -77,6 +78,8 @@ export function PathBanner({ path, selection, onClose, onSelectPath, onFocusNode
   const alternatives = seg ? pathsThrough(live.paths, seg.from, seg.to) : [];
   const f = selection.frame;
   const hops = calls.length - 1;
+  const firstHop: HopKind =
+    f && pathKey(f.path) === pathKey(calls) ? (f.route.kind === 'internet' ? 'internet' : 'radio') : hopKind(path.internet, path.count);
   return (
     <section className="banner" aria-live="polite" onWheel={(e) => e.stopPropagation()}>
       <header>
@@ -109,6 +112,8 @@ export function PathBanner({ path, selection, onClose, onSelectPath, onFocusNode
           const node = live.nodes[call];
           const hop = path.hops[i];
           const measured = hop?.snr !== null && hop?.snr !== undefined;
+          const kind: HopKind = i === 0 ? firstHop : 'radio';
+          const next = <Call call={calls[i + 1] as string} />;
           return (
             <Fragment key={`${call}-${i}`}>
               <li className={`node${node?.own ? ' own' : ''}`} onClick={() => onFocusNode(call)}>
@@ -120,9 +125,21 @@ export function PathBanner({ path, selection, onClose, onSelectPath, onFocusNode
                 <span className="info">{nodeInfo(node)}</span>
               </li>
               {i < calls.length - 1 && (
-                <li className={`hop${measured ? '' : ' unmeasured'}`} style={{ borderLeftColor: snrColor(hop?.snr) }}>
-                  ↓ <Call call={calls[i + 1] as string} /> heard <Call call={call} />: {signalText(hop?.rssi, hop?.snr)}
-                  {measured ? ` (${ago(hop?.signal_seen)})` : ''}
+                <li
+                  className={`hop${measured || kind === 'internet' ? '' : ' unmeasured'}`}
+                  style={{ borderLeftColor: kind === 'internet' ? INTERNET_COLOR : snrColor(hop?.snr) }}
+                >
+                  {kind === 'internet' ? (
+                    <>
+                      ↓ {next} received the frame of <Call call={call} /> from the internet and put it on the radio
+                    </>
+                  ) : (
+                    <>
+                      ↓ {next} {kind === 'mixed' ? `received ${path.internet} of ${path.count} frames from the internet, the others heard by radio from` : 'heard'}{' '}
+                      <Call call={call} />: {signalText(hop?.rssi, hop?.snr)}
+                      {measured ? ` (${ago(hop?.signal_seen)})` : ''}
+                    </>
+                  )}
                 </li>
               )}
             </Fragment>

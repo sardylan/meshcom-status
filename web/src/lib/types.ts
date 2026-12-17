@@ -21,6 +21,7 @@ export interface LinkView {
   from: string;
   to: string;
   count: number;
+  internet: number;
   last_seen: string;
   rssi: number | null;
   snr: number | null;
@@ -50,6 +51,7 @@ export interface PathView {
   last_seen: string | null;
   hops: PathHopView[];
   kinds: KindsView;
+  internet: number;
 }
 
 export interface FrameView {

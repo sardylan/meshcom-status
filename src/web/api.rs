@@ -40,6 +40,7 @@ pub(crate) struct LinkView {
     from: String,
     to: String,
     count: u64,
+    internet: u64,
     last_seen: String,
     rssi: Option<i16>,
     snr: Option<i8>,
@@ -51,6 +52,7 @@ pub(crate) fn link_view(l: Link) -> LinkView {
         from: l.from,
         to: l.to,
         count: l.count,
+        internet: l.internet,
         last_seen: clock::rfc3339_secs(l.last_seen),
         rssi: l.signal.map(|s| s.rssi),
         snr: l.signal.map(|s| s.snr),
@@ -84,6 +86,7 @@ pub(crate) struct PathView {
     last_seen: String,
     hops: Vec<PathHopView>,
     kinds: KindsView,
+    internet: u64,
 }
 
 pub(crate) fn path_view(r: Route) -> PathView {
@@ -106,6 +109,7 @@ pub(crate) fn path_view(r: Route) -> PathView {
         last_seen: clock::rfc3339_secs(r.last_seen),
         hops,
         kinds: kinds_view(r.kinds),
+        internet: r.internet,
     }
 }
 
@@ -930,13 +934,14 @@ mod tests {
                 control: 0,
                 other: 0,
             },
+            internet: 1,
         };
         assert_eq!(
             serde_json::to_value(path_view(route)).unwrap(),
             json!({"calls":["BRV","ECH","OWN"],"count":3,"first_seen":"2026-11-13T10:15:03Z","last_seen":"2026-11-13T10:15:03Z",
                    "hops":[{"from":"BRV","to":"ECH","rssi":null,"snr":null,"signal_seen":null},
                            {"from":"ECH","to":"OWN","rssi":-137,"snr":-19,"signal_seen":"2026-11-13T10:15:03Z"}],
-                   "kinds":{"message":0,"position":1,"hey":2,"control":0,"other":0}})
+                   "kinds":{"message":0,"position":1,"hey":2,"control":0,"other":0},"internet":1})
         );
     }
 

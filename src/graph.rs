@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 
 use crate::aprs::Position;
 use crate::frame::{Call, Frame, OwnNode, Payload, Reception, Signal};
+use crate::origin::Origin;
 
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Node {
@@ -19,6 +20,7 @@ pub(crate) struct Link {
     pub(crate) from: Call,
     pub(crate) to: Call,
     pub(crate) count: u64,
+    pub(crate) internet: u64,
     pub(crate) last_seen: u64,
     pub(crate) signal: Option<Signal>,
     pub(crate) signal_seen: Option<u64>,
@@ -59,6 +61,7 @@ pub(crate) struct Route {
     pub(crate) last_seen: u64,
     pub(crate) hops: Vec<Option<HopSignal>>,
     pub(crate) kinds: KindCounts,
+    pub(crate) internet: u64,
 }
 
 fn folded(frame: &Frame) -> Vec<Call> {
@@ -109,20 +112,24 @@ pub(crate) fn window(receptions: &[Reception]) -> (Vec<Link>, Vec<Route>) {
     let mut routes: BTreeMap<Vec<Call>, Route> = BTreeMap::new();
     receptions.iter().filter(|r| r.path.len() >= 2).for_each(|r| {
         let signals = hop_signals(r);
+        let from_internet = matches!(r.route, Origin::Internet { .. });
         r.path
             .windows(2)
             .zip(signals.iter())
-            .filter(|(pair, _)| pair[0] != pair[1])
-            .for_each(|(pair, signal)| {
+            .enumerate()
+            .filter(|(_, (pair, _))| pair[0] != pair[1])
+            .for_each(|(i, (pair, signal))| {
                 let link = links.entry((pair[0].clone(), pair[1].clone())).or_insert_with(|| Link {
                     from: pair[0].clone(),
                     to: pair[1].clone(),
                     count: 0,
+                    internet: 0,
                     last_seen: r.at,
                     signal: None,
                     signal_seen: None,
                 });
                 link.count += 1;
+                link.internet += u64::from(from_internet && i == 0);
                 link.last_seen = r.at;
                 if let Some(s) = signal {
                     link.signal = Some(*s);
@@ -136,8 +143,10 @@ pub(crate) fn window(receptions: &[Reception]) -> (Vec<Link>, Vec<Route>) {
             last_seen: r.at,
             hops: vec![None; r.path.len() - 1],
             kinds: KindCounts::default(),
+            internet: 0,
         });
         route.count += 1;
+        route.internet += u64::from(from_internet);
         route.last_seen = r.at;
         route.kinds.add(&r.frame.payload);
         route.hops.iter_mut().zip(signals.iter()).for_each(|(hop, signal)| {
@@ -408,6 +417,26 @@ mod tests {
                 })
             ]
         );
+    }
+
+    #[test]
+    fn internet_frames_cross_only_the_first_hop_over_the_internet() {
+        let internet = Reception {
+            route: Origin::Internet {
+                gateway: Some("ECH".into()),
+            },
+            ..rx(1, 10, frame(&["BRV", "ECH"], other(), Some(s(-110, 2))), Some("OWN"))
+        };
+        let radio = Reception {
+            route: Origin::Relayed,
+            ..rx(2, 20, frame(&["BRV", "ECH"], other(), Some(s(-110, 2))), Some("OWN"))
+        };
+        let (links, routes) = window(&[internet, radio]);
+        let first = links.iter().find(|l| l.to == "ECH").unwrap();
+        let last = links.iter().find(|l| l.to == "OWN").unwrap();
+        assert_eq!((first.count, first.internet), (2, 1));
+        assert_eq!((last.count, last.internet), (2, 0));
+        assert_eq!((routes[0].count, routes[0].internet), (2, 1));
     }
 
     #[test]

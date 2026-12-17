@@ -22,6 +22,7 @@ function framePath(f: FrameView): PathView {
   return {
     calls: f.path,
     count: 1,
+    internet: f.route.kind === 'internet' ? 1 : 0,
     first_seen: f.received_at,
     last_seen: f.received_at,
     kinds: noKinds(),
@@ -69,6 +70,7 @@ export function MapView({ visible }: { visible: boolean }) {
           ? {
               calls: [from, to],
               count: link.count,
+              internet: link.internet,
               first_seen: null,
               last_seen: link.last_seen,
               kinds: noKinds(),
