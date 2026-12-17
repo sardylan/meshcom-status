@@ -124,6 +124,7 @@ mod tests {
     fn rx(id: u128) -> Reception {
         Reception {
             id: Uuid::from_u128(id),
+            route: crate::origin::Origin::Relayed,
             at: 1,
             copy: 1,
             path: vec!["A1A".into()],
@@ -139,6 +140,7 @@ mod tests {
                 firmware: None,
                 source: SourceKind::Console,
                 msg_id: None,
+                header: None,
             },
         }
     }

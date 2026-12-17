@@ -10,24 +10,26 @@ use crate::chat::{self, ChatMessage, Search, Target, TargetInfo};
 use crate::errors::{Error, Result};
 use crate::frame::{Call, Frame, Reception};
 use crate::graph::Node;
+use crate::origin;
 use crate::stats::{self, Range, Stats};
 use crate::view::View;
 
 macro_rules! reception_columns {
     () => {
         "id, (extract(epoch FROM received_at) * 1000000)::int8 AS at_us, source, msg_id, copy, origin, relays, \
-         path, rssi, snr, hw, firmware, kind, dest, text, lat, lon, alt_m, neighbours, hops, type_char"
+         path, rssi, snr, hw, firmware, kind, dest, text, lat, lon, alt_m, neighbours, hops, type_char, \
+         header_flags, last_hw, route, gateway"
     };
 }
 
 const INSERT_RECEPTION: &str = "\
     INSERT INTO receptions (received_at, source, msg_id, copy, origin, relays, path, rssi, snr, hw, firmware, \
-        kind, dest, text, lat, lon, alt_m, neighbours, hops, type_char) \
+        kind, dest, text, lat, lon, alt_m, neighbours, hops, type_char, header_flags, last_hw, route, gateway) \
     VALUES (timestamp 'epoch' + $1::float8 * interval '1 microsecond', $2, $3, \
         CASE WHEN $3::int8 IS NULL THEN 1 ELSE 1 + (SELECT count(*) FROM receptions r WHERE r.msg_id = $3 \
             AND r.received_at > timestamp 'epoch' + $1::float8 * interval '1 microsecond' - interval '1 hour' \
             AND r.received_at <= timestamp 'epoch' + $1::float8 * interval '1 microsecond')::int4 END, \
-        $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19) \
+        $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23) \
     RETURNING id, copy";
 
 const SELECT_RECEPTIONS: &str = concat!(
@@ -57,6 +59,7 @@ const STATS_TOTALS: &str = "\
         count(*) FILTER (WHERE copy = 1 AND kind = 'message' \
             AND btrim(coalesce(text, '')) !~ '^(ack|rej)[[:alnum:]]{1,5}$')::int8 AS messages, \
         count(*) FILTER (WHERE copy = 1 AND cardinality(relays) = 0)::int8 AS direct, \
+        count(*) FILTER (WHERE copy = 1 AND route = 'internet')::int8 AS internet, \
         (extract(epoch FROM min(received_at)) * 1000000)::int8 AS first_us \
     FROM receptions \
     WHERE $1::float8 IS NULL OR received_at >= timestamp 'epoch' + $1::float8 * interval '1 microsecond'";
@@ -105,6 +108,13 @@ const STATS_RELAYS: &str = "\
     FROM receptions, unnest(relays) AS relay \
     WHERE copy = 1 AND ($1::float8 IS NULL OR received_at >= timestamp 'epoch' + $1::float8 * interval '1 microsecond') \
     GROUP BY relay ORDER BY n DESC, relay LIMIT $2";
+
+const STATS_GATEWAYS: &str = "\
+    SELECT gateway, count(*)::int8 AS n, (count(*) OVER ())::int8 AS distinct_count \
+    FROM receptions \
+    WHERE copy = 1 AND route = 'internet' AND gateway IS NOT NULL \
+      AND ($1::float8 IS NULL OR received_at >= timestamp 'epoch' + $1::float8 * interval '1 microsecond') \
+    GROUP BY 1 ORDER BY n DESC, 1 LIMIT $2";
 
 const STATS_HOPS: &str = "\
     SELECT cardinality(relays)::int4, count(*)::int8 FROM receptions \
@@ -289,6 +299,10 @@ impl Store {
             .bind(c.neighbours)
             .bind(c.hops)
             .bind(c.type_char)
+            .bind(c.header_flags)
+            .bind(c.last_hw)
+            .bind(c.route)
+            .bind(c.gateway)
             .fetch_one(&self.pool)
             .await?;
         Ok(Reception {
@@ -297,6 +311,7 @@ impl Store {
             copy: u32::try_from(copy).unwrap_or(1),
             path: path.to_vec(),
             frame: frame.clone(),
+            route: origin::origin(frame),
         })
     }
 
@@ -472,6 +487,11 @@ impl Store {
             .bind(stats::TOP)
             .fetch_all(&self.pool)
             .await?;
+        let gateways: Vec<(String, i64, i64)> = sqlx::query_as(STATS_GATEWAYS)
+            .bind(since_f)
+            .bind(stats::TOP)
+            .fetch_all(&self.pool)
+            .await?;
         let hops: Vec<(i32, i64)> = sqlx::query_as(STATS_HOPS).bind(since_f).fetch_all(&self.pool).await?;
         let snr: Vec<(i16, i64)> = sqlx::query_as(STATS_SNR).bind(since_f).fetch_all(&self.pool).await?;
         let chat: Vec<(String, i64)> = sqlx::query_as(STATS_CHAT)
@@ -489,6 +509,7 @@ impl Store {
             hours,
             origins,
             relays,
+            gateways,
             hops,
             snr,
             chat,

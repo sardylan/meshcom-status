@@ -5,8 +5,9 @@ use uuid::Uuid;
 use crate::aprs::Position;
 use crate::chat::{self, Target, TargetInfo};
 use crate::errors::{Error, Result};
-use crate::frame::{self, Frame, HopReport, Kind, Payload, Reception, Signal, SourceKind};
+use crate::frame::{self, Frame, Header, HopReport, Kind, Payload, Reception, Signal, SourceKind};
 use crate::graph::Node;
+use crate::origin::{self, Origin};
 use crate::stats::{self, KindCounts, Range, Stats, TimeBucket, Totals};
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -39,6 +40,10 @@ pub(super) struct ReceptionRow {
     pub(super) neighbours: Option<i32>,
     pub(super) hops: Option<Json<Vec<HopJson>>>,
     pub(super) type_char: Option<String>,
+    pub(super) header_flags: Option<i16>,
+    pub(super) last_hw: Option<i16>,
+    pub(super) route: String,
+    pub(super) gateway: Option<String>,
 }
 
 #[derive(Debug, PartialEq)]
@@ -60,6 +65,10 @@ pub(super) struct Columns {
     pub(super) neighbours: Option<i32>,
     pub(super) hops: Option<Json<Vec<HopJson>>>,
     pub(super) type_char: Option<String>,
+    pub(super) header_flags: Option<i16>,
+    pub(super) last_hw: Option<i16>,
+    pub(super) route: &'static str,
+    pub(super) gateway: Option<String>,
 }
 
 #[derive(Debug, sqlx::FromRow)]
@@ -121,6 +130,7 @@ pub(super) fn target_info(row: TargetRow, channel: bool) -> Option<TargetInfo> {
 }
 
 pub(super) fn columns(frame: &Frame) -> Columns {
+    let route = origin::origin(frame);
     let base = Columns {
         source: frame.source.as_str(),
         msg_id: frame.msg_id.map(i64::from),
@@ -139,6 +149,13 @@ pub(super) fn columns(frame: &Frame) -> Columns {
         neighbours: None,
         hops: None,
         type_char: None,
+        header_flags: frame.header.map(|h| i16::from(h.flags)),
+        last_hw: frame.header.and_then(|h| h.last_hw).map(i16::from),
+        route: route.as_str(),
+        gateway: match route {
+            Origin::Internet { gateway } => gateway,
+            Origin::Direct | Origin::Relayed => None,
+        },
     };
     match &frame.payload {
         Payload::Message { dest, text } | Payload::Control { dest, text } => Columns {
@@ -240,6 +257,7 @@ pub(super) fn reception(row: ReceptionRow) -> Result<Reception> {
         at: micros(row.at_us, "received_at")?,
         copy: u32::try_from(row.copy).map_err(|_| bad("copy", row.copy, "negative"))?,
         path: row.path,
+        route: origin::stored(&row.route, row.gateway.clone()).ok_or_else(|| bad("route", &row.route, "unknown"))?,
         frame: Frame {
             origin: row.origin,
             relays: row.relays,
@@ -249,6 +267,14 @@ pub(super) fn reception(row: ReceptionRow) -> Result<Reception> {
             firmware: row.firmware,
             source: SourceKind::parse(&row.source)?,
             msg_id: narrow(row.msg_id, "msg_id")?,
+            header: narrow::<u8>(row.header_flags, "header_flags")?
+                .map(|flags| -> Result<Header> {
+                    Ok(Header {
+                        flags,
+                        last_hw: narrow(row.last_hw, "last_hw")?,
+                    })
+                })
+                .transpose()?,
         },
     })
 }
@@ -271,6 +297,7 @@ pub(super) struct TotalsRow {
     pub(super) receptions: i64,
     pub(super) messages: i64,
     pub(super) direct: i64,
+    pub(super) internet: i64,
     pub(super) first_us: Option<i64>,
 }
 
@@ -294,6 +321,7 @@ pub(super) struct StatsRows {
     pub(super) hours: Vec<(i32, i64)>,
     pub(super) origins: Vec<(String, i64, i64)>,
     pub(super) relays: Vec<(String, i64, i64)>,
+    pub(super) gateways: Vec<(String, i64, i64)>,
     pub(super) hops: Vec<(i32, i64)>,
     pub(super) snr: Vec<(i16, i64)>,
     pub(super) chat: Vec<(String, i64)>,
@@ -318,6 +346,7 @@ pub(super) fn stats(r: StatsRows) -> Stats {
             stations,
             relays,
             direct: stats::count(r.totals.direct),
+            internet: stats::count(r.totals.internet),
             first_seen: r.totals.first_us.and_then(|t| u64::try_from(t).ok()),
         },
         kinds: r.kinds.iter().fold(KindCounts::default(), |k, (kind, n)| {
@@ -342,6 +371,7 @@ pub(super) fn stats(r: StatsRows) -> Stats {
         hour_of_day: stats::hour_of_day(&r.hours),
         top_origins: stats::ranked(origins),
         top_relays: stats::ranked(relay_rows),
+        top_gateways: stats::ranked(ranking(r.gateways).1),
         hops: stats::hops(&r.hops),
         snr: r.snr.into_iter().map(|(s, n)| (s, stats::count(n))).collect(),
         chat: stats::ranked(r.chat.into_iter().map(|(d, n)| (stats::chat_label(&d), n)).collect()),
@@ -362,6 +392,7 @@ mod tests {
             firmware: Some("4.40a".into()),
             source: SourceKind::Console,
             msg_id: Some(0xC52A_B2C2),
+            header: None,
         }
     }
 
@@ -389,6 +420,10 @@ mod tests {
             neighbours: c.neighbours,
             hops: c.hops,
             type_char: c.type_char,
+            header_flags: c.header_flags,
+            last_hw: c.last_hw,
+            route: c.route.into(),
+            gateway: c.gateway,
         }
     }
 
@@ -457,6 +492,60 @@ mod tests {
             text: "x".into(),
         });
         assert!(reinterpreted(row_of(&message)).unwrap().is_none());
+    }
+
+    #[test]
+    fn header_round_trips() {
+        let f = Frame {
+            header: Some(Header {
+                flags: 0x93,
+                last_hw: Some(0x84),
+            }),
+            ..frame(Payload::Other {
+                kind: 'T',
+                text: "x".into(),
+            })
+        };
+        let row = row_of(&f);
+        assert_eq!((row.header_flags, row.last_hw), (Some(0x93), Some(0x84)));
+        assert_eq!((row.route.as_str(), row.gateway.as_deref()), ("relayed", None));
+        let internet = row_of(&Frame {
+            hw: Some(0),
+            ..f.clone()
+        });
+        assert_eq!(
+            (internet.route.as_str(), internet.gateway.as_deref()),
+            ("internet", Some("ECH"))
+        );
+        assert_eq!(
+            reception(internet).unwrap().route,
+            Origin::Internet {
+                gateway: Some("ECH".into())
+            }
+        );
+        assert!(
+            reception(ReceptionRow {
+                route: "radio".into(),
+                ..row_of(&f)
+            })
+            .is_err()
+        );
+        assert_eq!(reception(row).unwrap().frame, f);
+        let no_last = Frame {
+            header: Some(Header {
+                flags: 1,
+                last_hw: None,
+            }),
+            ..f
+        };
+        assert_eq!(reception(row_of(&no_last)).unwrap().frame, no_last);
+        assert!(
+            reception(ReceptionRow {
+                header_flags: Some(300),
+                ..row_of(&no_last)
+            })
+            .is_err()
+        );
     }
 
     #[test]
@@ -571,6 +660,7 @@ mod tests {
                 receptions: 8,
                 messages: 2,
                 direct: 3,
+                internet: 1,
                 first_us: Some(11),
             },
             kinds: vec![("message".into(), 2), ("position".into(), 3)],
@@ -595,6 +685,7 @@ mod tests {
             hours: vec![(13, 5)],
             origins: vec![("AA1A".into(), 4, 2), ("BB1B".into(), 1, 2)],
             relays: vec![],
+            gateways: vec![("QA0GW".into(), 1, 1)],
             hops: vec![(0, 3), (2, 2)],
             snr: vec![(-7, 4)],
             chat: vec![("*".into(), 1), ("12351".into(), 1)],
@@ -604,6 +695,8 @@ mod tests {
             (5, 2, 0, Some(11))
         );
         assert_eq!((s.kinds.message, s.kinds.position), (2, 3));
+        assert_eq!(s.totals.internet, 1);
+        assert_eq!(s.top_gateways[0].name, "QA0GW");
         assert_eq!(s.timeline.len(), 1, "a negative start is dropped");
         assert_eq!(s.hour_of_day[13], 5);
         assert_eq!(s.top_origins[0].name, "AA1A");

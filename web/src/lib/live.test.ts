@@ -17,7 +17,7 @@ const frame = (id: string): FrameView => ({
   snr: null,
   hw: null,
   firmware: null,
-  kind: 'other',
+  kind: 'other', route: { kind: 'direct' },
 });
 
 const link: LinkView = { from: 'A1A', to: 'B1B', count: 1, last_seen: '2026-11-18T12:00:00Z', rssi: null, snr: null, signal_seen: null };

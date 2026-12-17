@@ -98,6 +98,7 @@ pub(crate) struct Totals {
     pub(crate) stations: u64,
     pub(crate) relays: u64,
     pub(crate) direct: u64,
+    pub(crate) internet: u64,
     pub(crate) first_seen: Option<u64>,
 }
 
@@ -124,6 +125,7 @@ pub(crate) struct Stats {
     pub(crate) hour_of_day: [u64; 24],
     pub(crate) top_origins: Vec<Ranked>,
     pub(crate) top_relays: Vec<Ranked>,
+    pub(crate) top_gateways: Vec<Ranked>,
     pub(crate) hops: [u64; HOPS_CAP + 1],
     pub(crate) snr: Vec<(i16, u64)>,
     pub(crate) chat: Vec<Ranked>,

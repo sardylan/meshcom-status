@@ -3,7 +3,7 @@ use serde::Deserialize;
 use crate::aprs::Position;
 use crate::clock;
 use crate::errors::{Error, Result};
-use crate::frame::{self, Call, Frame, HopReport, Kind, Payload, Signal, SourceKind};
+use crate::frame::{self, Call, Frame, Header, HopReport, Kind, Payload, Signal, SourceKind};
 use crate::graph::Node;
 
 #[derive(Debug, Deserialize)]
@@ -51,6 +51,14 @@ struct ImportFrame {
     neighbours: Option<u32>,
     hops: Option<Vec<ImportHop>>,
     type_char: Option<String>,
+    #[serde(default)]
+    header: Option<ImportHeader>,
+}
+
+#[derive(Debug, Deserialize)]
+struct ImportHeader {
+    flags: u8,
+    last_hw: Option<u8>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -137,6 +145,10 @@ fn reception(f: ImportFrame) -> Result<ImportedReception> {
             firmware: f.firmware,
             source: SourceKind::parse(&f.source)?,
             msg_id,
+            header: f.header.as_ref().map(|h| Header {
+                flags: h.flags,
+                last_hw: h.last_hw,
+            }),
         },
     })
 }

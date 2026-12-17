@@ -241,6 +241,7 @@ main { min-height: 0; position: relative; }
 .badge.k-hey { background: var(--k-hey); }
 .badge.k-control { background: var(--k-control); }
 .badge.k-other { background: var(--k-other); }
+.net { font: 600 10px system-ui, sans-serif; color: #fff; background: #0e7490; border-radius: 4px; padding: 1px 4px; margin-left: 4px; cursor: help; }
 .copy { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; margin-left: 4px; }
 
 .frames { list-style: none; margin: 0; padding: 0; }

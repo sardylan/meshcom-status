@@ -74,6 +74,20 @@ export interface FrameView {
   type_char?: string;
   control?: ControlView;
   report?: PositionReport;
+  route: Route;
+  header?: FrameHeader;
+}
+
+export interface Route {
+  kind: 'direct' | 'relayed' | 'internet';
+  gateway?: string;
+}
+
+export interface FrameHeader {
+  flags: number;
+  last_hw: number | null;
+  max_hop: number;
+  gateway_handled: boolean;
 }
 
 export interface PositionReport {
@@ -130,6 +144,7 @@ export interface ChatMessageView {
   own: boolean;
   hw: number | null;
   firmware: string | null;
+  route: Route;
   receptions: ChatReceptionView[];
 }
 

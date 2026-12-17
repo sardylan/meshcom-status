@@ -6,8 +6,9 @@ use crate::chat::{self, ChatMessage, Search, Target, TargetInfo};
 use crate::clock;
 use crate::control;
 use crate::errors::Result;
-use crate::frame::{Payload, Reception};
+use crate::frame::{Header, Payload, Reception};
 use crate::graph::{self, KindCounts, Link, Node, Route};
+use crate::origin::Origin;
 use crate::stats::{self, Ranked, Stats};
 use crate::view::View;
 
@@ -126,6 +127,7 @@ pub(crate) struct StatsTotalsView {
     stations: u64,
     relays: u64,
     direct: u64,
+    internet: u64,
     first_seen: Option<String>,
 }
 
@@ -168,6 +170,7 @@ pub(crate) struct StatsBody {
     hour_of_day: [u64; 24],
     top_origins: Vec<RankedView>,
     top_relays: Vec<RankedView>,
+    top_gateways: Vec<RankedView>,
     hops: Vec<HopsView>,
     snr: Vec<SnrView>,
     chat: Vec<RankedView>,
@@ -196,6 +199,7 @@ pub(crate) fn stats_body(s: Stats) -> StatsBody {
             stations: s.totals.stations,
             relays: s.totals.relays,
             direct: s.totals.direct,
+            internet: s.totals.internet,
             first_seen: s.totals.first_seen.map(clock::rfc3339_secs),
         },
         kinds: kinds_view(s.kinds),
@@ -210,6 +214,7 @@ pub(crate) fn stats_body(s: Stats) -> StatsBody {
         hour_of_day: s.hour_of_day,
         top_origins: ranked_views(s.top_origins),
         top_relays: ranked_views(s.top_relays),
+        top_gateways: ranked_views(s.top_gateways),
         hops: s
             .hops
             .iter()
@@ -268,6 +273,43 @@ pub(crate) struct FrameView {
     control: Option<ControlView>,
     #[serde(skip_serializing_if = "Option::is_none")]
     report: Option<aprs::Report>,
+    route: OriginView,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    header: Option<HeaderView>,
+}
+
+#[derive(Debug, Serialize, PartialEq)]
+pub(crate) struct OriginView {
+    kind: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    gateway: Option<String>,
+}
+
+pub(crate) fn origin_view(o: Origin) -> OriginView {
+    OriginView {
+        kind: o.as_str(),
+        gateway: match o {
+            Origin::Internet { gateway } => gateway,
+            Origin::Direct | Origin::Relayed => None,
+        },
+    }
+}
+
+#[derive(Debug, Serialize, PartialEq)]
+pub(crate) struct HeaderView {
+    flags: u8,
+    last_hw: Option<u8>,
+    max_hop: u8,
+    gateway_handled: bool,
+}
+
+fn header_view(h: Header) -> HeaderView {
+    HeaderView {
+        flags: h.flags,
+        last_hw: h.last_hw,
+        max_hop: h.max_hop(),
+        gateway_handled: h.server(),
+    }
 }
 
 #[derive(Debug, Serialize, PartialEq)]
@@ -285,6 +327,7 @@ fn control_view(text: &str) -> Option<ControlView> {
 
 pub(crate) fn frame_view(r: Reception) -> FrameView {
     let f = r.frame;
+    let route = origin_view(r.route);
     let base = FrameView {
         id: r.id,
         received_at: clock::rfc3339_micros(r.at),
@@ -307,6 +350,8 @@ pub(crate) fn frame_view(r: Reception) -> FrameView {
         type_char: None,
         control: None,
         report: None,
+        route,
+        header: f.header.map(header_view),
     };
     match f.payload {
         Payload::Message { dest, text } => FrameView {
@@ -468,6 +513,7 @@ pub(crate) struct ChatMessageView {
     own: bool,
     hw: Option<u8>,
     firmware: Option<String>,
+    route: OriginView,
     receptions: Vec<ChatReceptionView>,
 }
 
@@ -499,6 +545,7 @@ pub(crate) fn chat_message_view(m: &ChatMessage, own_call: Option<&str>) -> Chat
         own: own_call == Some(f.origin.as_str()),
         hw: f.hw,
         firmware: f.firmware.clone(),
+        route: origin_view(m.first.route.clone()),
         receptions: std::iter::once(&m.first)
             .chain(m.copies.iter())
             .map(chat_reception_view)
@@ -707,6 +754,7 @@ mod tests {
     fn reception(id: u128, payload: Payload) -> Reception {
         Reception {
             id: Uuid::from_u128(id),
+            route: crate::origin::Origin::Relayed,
             at: T + 123_456,
             copy: 2,
             path: vec!["BRV".into(), "ECH".into(), "OWN".into()],
@@ -719,6 +767,7 @@ mod tests {
                 firmware: Some("4.40a".into()),
                 source: SourceKind::Console,
                 msg_id: Some(0x4598211D),
+                header: None,
             },
         }
     }
@@ -751,7 +800,33 @@ mod tests {
             serde_json::to_value(frame_view(reception(5, hey()))).unwrap(),
             json!({"id":"00000000-0000-0000-0000-000000000005","received_at":"2026-11-13T10:15:03.123456Z","source":"console","msg_id":"4598211D","copy":2,
                    "origin":"BRV","relays":["ECH"],"path":["BRV","ECH","OWN"],"rssi":-137,"snr":-19,"hw":3,
-                   "firmware":"4.40a","kind":"hey","neighbours":7,"hops":[{"hw":3,"rssi":-109,"snr":-7}]})
+                   "firmware":"4.40a","kind":"hey","neighbours":7,"hops":[{"hw":3,"rssi":-109,"snr":-7}],
+                   "route":{"kind":"relayed"}})
+        );
+    }
+
+    #[test]
+    fn internet_frame_json() {
+        let mut r = reception(
+            1,
+            Payload::Message {
+                dest: "*".into(),
+                text: "hi".into(),
+            },
+        );
+        r.frame.hw = Some(0);
+        r.route = Origin::Internet {
+            gateway: Some("ECH".into()),
+        };
+        r.frame.header = Some(Header {
+            flags: 0x83,
+            last_hw: Some(0x83),
+        });
+        let v = serde_json::to_value(frame_view(r)).unwrap();
+        assert_eq!(v["route"], json!({"kind":"internet","gateway":"ECH"}));
+        assert_eq!(
+            v["header"],
+            json!({"flags":131,"last_hw":131,"max_hop":3,"gateway_handled":true})
         );
     }
 

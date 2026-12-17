@@ -56,7 +56,7 @@ describe('map data', () => {
     const more = { ...nodes, D1D: node('D1D', 11), E1E: node('E1E', 12) };
     const frame = (id: string, path: string[]): FrameView => ({
       id, received_at: '2026-11-18T12:00:00Z', source: 'console', copy: 1, origin: path[0] as string, relays: path.slice(1),
-      path, rssi: null, snr: null, hw: null, firmware: null, kind: 'other',
+      path, rssi: null, snr: null, hw: null, firmware: null, kind: 'other', route: { kind: 'direct' },
     });
     const frames = [frame('2', ['A1A', 'B1B', 'C1C']), frame('1', ['E1E'])];
     const links = [link('A1A', 'B1B', 3), link('B1B', 'C1C', 3), link('D1D', 'B1B', null)];

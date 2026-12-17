@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 
 import { CONFIG } from '../lib/config';
 import { groupCopies, type FrameGroup } from '../lib/copies';
-import { ago, clock, KIND_LABEL, reportDetails, signalText, SNR_COLORS } from '../lib/format';
+import { ago, clock, headerText, INTERNET_TITLE, KIND_LABEL, reportDetails, routeText, signalText, SNR_COLORS } from '../lib/format';
 import { useLive } from '../lib/live';
 import { saveSettings, settings, type PanelTab } from '../lib/settings';
 import { KINDS, type FrameView, type Kind } from '../lib/types';
@@ -67,6 +67,18 @@ function CopyDetail({ f }: { f: FrameView }) {
       {f.msg_id ? `msg id ${f.msg_id} · ` : ''}from {f.source}
       <br />
       origin hw {f.hw ?? '—'} · fw {f.firmware ?? '—'}
+      {routeText(f.route) && (
+        <>
+          <br />
+          {routeText(f.route)}
+        </>
+      )}
+      {headerText(f.header) && (
+        <>
+          <br />
+          {headerText(f.header)}
+        </>
+      )}
       {reportDetails(f.report).length > 0 && (
         <>
           <br />
@@ -115,6 +127,11 @@ function GroupRow({ group, selectedId, fresh, onSelect }: GroupRowProps) {
         <span className="who">
           <FrameTitle f={first} />
         </span>
+        {first.route.kind === 'internet' && (
+          <span className="net" title={INTERNET_TITLE}>
+            NET
+          </span>
+        )}
         {many && <span className="copy">received {group.copies.length}×</span>}
         <span className="time">{clock(first.received_at)}</span>
       </div>
@@ -200,6 +217,10 @@ function Legend() {
         <li>
           <span className="badge k-control">CTL</span>control frame, not chat: {'{CET}'} time beacon (the time is UTC, despite the name), {'{SET}'} hop settings,{' '}
           {'{MCP}'} remote command
+        </li>
+        <li>
+          <span className="net">NET</span>from the internet: sent from an app, a web client or a server, with no radio, and put on the radio by a gateway
+          (the first relay)
         </li>
         <li>
           <span className="badge k-other">…</span>anything else

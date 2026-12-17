@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { DEFAULT_CONFIG, pageConfig } from './config';
-import { ago, controlSummary, highlight, qrzUrl, reportDetails, reportSummary, snrColor, SNR_COLORS } from './format';
+import { ago, controlSummary, headerText, highlight, qrzUrl, reportDetails, reportSummary, routeText, SNR_COLORS, snrColor } from './format';
 import { along, bearing, geodesic, wheelPixels, wheelStep, type LonLat } from './geo';
 import { basePaint } from '../components/MapPane';
 import { CHAT_SEARCH_FIELDS, DEFAULT_AUTO_ZOOM, DEFAULT_OVERLAYS, parseSettings } from './settings';
@@ -66,6 +66,20 @@ describe('format', () => {
     expect(snrColor(null)).toBe(SNR_COLORS.none);
     expect(snrColor(10)).toBe(SNR_COLORS.great);
     expect(snrColor(-20)).toBe(SNR_COLORS.bad);
+  });
+});
+
+describe('frame routes', () => {
+  it('says where a frame came from', () => {
+    expect(routeText({ kind: 'internet', gateway: 'QA0GW' })).toBe('from the internet, put on the radio by QA0GW');
+    expect(routeText({ kind: 'internet' })).toBe('from the internet');
+    expect(routeText({ kind: 'relayed' })).toBeNull();
+    expect(routeText(undefined)).toBeNull();
+  });
+  it('describes the header', () => {
+    expect(headerText({ flags: 0x83, last_hw: 3, max_hop: 3, gateway_handled: true })).toBe('3 hops left · handled by a gateway (uploaded or from the internet)');
+    expect(headerText({ flags: 1, last_hw: null, max_hop: 1, gateway_handled: false })).toBe('1 hop left · radio only so far');
+    expect(headerText(undefined)).toBeNull();
   });
 });
 

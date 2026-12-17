@@ -17,6 +17,7 @@ const frame = (id: string, at: string, msg_id?: string, copy = 1, origin = 'QA0A
   hw: null,
   firmware: null,
   kind: 'message',
+  route: { kind: 'direct' },
 });
 
 describe('copies', () => {

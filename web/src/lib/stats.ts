@@ -23,6 +23,7 @@ export interface StatsBody {
     stations: number;
     relays: number;
     direct: number;
+    internet: number;
     first_seen: string | null;
   };
   kinds: KindsView;
@@ -30,6 +31,7 @@ export interface StatsBody {
   hour_of_day: number[];
   top_origins: Ranked[];
   top_relays: Ranked[];
+  top_gateways: Ranked[];
   hops: { hops: number; or_more: boolean; frames: number }[];
   snr: { snr: number; receptions: number }[];
   chat: Ranked[];

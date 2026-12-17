@@ -1,4 +1,4 @@
-import type { ControlView, PositionReport } from './types';
+import type { ControlView, FrameHeader, PositionReport, Route } from './types';
 
 export function ago(iso: string | null | undefined, now: number = Date.now()): string {
   if (!iso) return '—';
@@ -65,6 +65,16 @@ export function reportDetails(r: PositionReport | undefined): string[] {
     r.digital && `digital inputs ${r.digital}`,
     r.version != null && `version ${r.version}`,
   ]);
+}
+
+export const INTERNET_TITLE = 'Sent from an app, a web client or a server (no radio), put on the radio by a gateway';
+
+export const routeText = (r: Route | undefined): string | null =>
+  r?.kind === 'internet' ? `from the internet${r.gateway ? `, put on the radio by ${r.gateway}` : ''}` : null;
+
+export function headerText(h: FrameHeader | undefined): string | null {
+  if (!h) return null;
+  return `${h.max_hop} hop${h.max_hop === 1 ? '' : 's'} left · ${h.gateway_handled ? 'handled by a gateway (uploaded or from the internet)' : 'radio only so far'}`;
 }
 
 const utcStamp = (iso: string): string => iso.replace('T', ' ').replace(/Z$/, ' UTC');

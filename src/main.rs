@@ -12,6 +12,7 @@ mod import;
 mod kiss;
 mod logging;
 mod node_http;
+mod origin;
 mod retry;
 mod stats;
 mod store;

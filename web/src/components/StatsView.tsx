@@ -89,6 +89,7 @@ function Charts({ s }: { s: StatsBody }) {
         <Tile label="Stations heard" value={num(t.stations)} note="distinct origins" />
         <Tile label="Relays" value={num(t.relays)} note="calls that forwarded frames" />
         <Tile label="Heard directly" value={percent(t.direct, t.frames)} note={`${num(t.direct)} frames with no relay`} />
+        <Tile label="From the internet" value={percent(t.internet, t.frames)} note={`${num(t.internet)} frames from apps, web clients or servers`} />
         <Tile label="Copies per frame" value={t.frames ? (t.receptions / t.frames).toFixed(1) : '—'} note="receptions ÷ frames" />
       </div>
       <div className="cards">
@@ -115,6 +116,9 @@ function Charts({ s }: { s: StatsBody }) {
         </Card>
         <Card title="Busiest relays" subtitle="Frames forwarded.">
           <BarList items={s.top_relays.map((r) => ({ key: r.name, name: <Call call={r.name} />, value: r.count, note: percent(r.count, t.frames) }))} />
+        </Card>
+        <Card title="Internet gateways" subtitle="Frames from the internet each gateway put on the radio.">
+          <BarList items={s.top_gateways.map((r) => ({ key: r.name, name: <Call call={r.name} />, value: r.count, note: percent(r.count, t.internet) }))} empty="No frames from the internet in this range." />
         </Card>
         <Card title="Chat" subtitle="Messages by addressee: all, a group, or a callsign.">
           <BarList items={s.chat.map((r) => ({ key: r.name, name: <Call call={r.name} />, value: r.count, color: 'var(--k-message)' }))} empty="No chat messages in this range." />

@@ -1,5 +1,5 @@
 use crate::errors::{Error, Result};
-use crate::frame::{self, Frame, Signal, SourceKind};
+use crate::frame::{self, Frame, Header, Signal, SourceKind};
 
 const RX_FRAME: &str = "[MC-TEST] RX_FRAME ";
 const DROPPED: &str = "[MC-TEST] CAPTURE_DROPPED ";
@@ -121,6 +121,10 @@ pub(crate) fn decode(bytes: &[u8], signal: Signal) -> Result<Option<Frame>> {
         firmware,
         source: SourceKind::Console,
         msg_id: Some(u32::from_le_bytes([bytes[1], bytes[2], bytes[3], bytes[4]])),
+        header: Some(Header {
+            flags: bytes[5],
+            last_hw: tail.get(1).copied(),
+        }),
     }))
 }
 
@@ -177,6 +181,14 @@ mod tests {
         assert_eq!(f.hw, Some(3));
         assert_eq!(f.firmware.as_deref(), Some("4.40a"));
         assert_eq!(f.msg_id, Some(0x4598_211D));
+        assert_eq!(
+            f.header,
+            Some(Header {
+                flags: 0x13,
+                last_hw: Some(0x83)
+            })
+        );
+        assert_eq!((f.header.unwrap().max_hop(), f.header.unwrap().server()), (3, false));
         assert_eq!(
             f.payload,
             Payload::Hey {

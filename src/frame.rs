@@ -1,3 +1,4 @@
+use crate::origin::Origin;
 use uuid::Uuid;
 
 use crate::aprs::{self, Position};
@@ -122,6 +123,23 @@ pub(crate) struct Frame {
     pub(crate) firmware: Option<String>,
     pub(crate) source: SourceKind,
     pub(crate) msg_id: Option<u32>,
+    pub(crate) header: Option<Header>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Header {
+    pub(crate) flags: u8,
+    pub(crate) last_hw: Option<u8>,
+}
+
+impl Header {
+    pub(crate) fn max_hop(self) -> u8 {
+        self.flags & 0x0F
+    }
+
+    pub(crate) fn server(self) -> bool {
+        self.flags & 0x80 != 0
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -131,6 +149,7 @@ pub(crate) struct Reception {
     pub(crate) copy: u32,
     pub(crate) path: Vec<Call>,
     pub(crate) frame: Frame,
+    pub(crate) route: Origin,
 }
 
 #[derive(Debug, Clone, PartialEq)]

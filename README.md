@@ -131,13 +131,14 @@ choice is saved in the browser. They are computed by the database and refreshed 
 
 - **Tiles:** distinct frames and receptions (copies included), chat messages (acknowledgements
   left out), stations heard (distinct origins), relays (calls that forwarded frames), share of
-  frames heard directly (no relay), copies per frame.
+  frames heard directly (no relay), share of frames from the internet, copies per frame.
 - **Frames per hour** (per day for 30 days and all time), stacked by type.
 - **Frames by type**, **activity by hour of day** (in the browser's time zone), **relays per
   frame** (direct, 1, 2, 3, 4 or more), **signal** (receptions by SNR measured by the own node,
   coloured as on the map).
-- **Busiest stations** (frames originated), **busiest relays** (frames forwarded) and **chat**
-  (messages by addressee), top 10 each.
+- **Busiest stations** (frames originated), **busiest relays** (frames forwarded), **internet
+  gateways** (frames from the internet each one put on the radio) and **chat** (messages by
+  addressee), top 10 each.
 
 Frames count once whatever the number of copies, except where receptions are named. Every chart
 has a hover tooltip and a table view.
@@ -209,6 +210,15 @@ The side panel lists the frames of the window, newest first:
   arrive within seconds; IDs are reused later). Opening the entry lists the copies in order of
   reception, with their relays and signal; picking one draws its path on the map and shows its
   details.
+- Where a frame comes from: the sender is always the node that created it (relays add their call
+  to the path, they never replace the sender); no relay means the node heard the sender directly.
+  A sender with hardware 0 is an app, a web client or a server, with no radio: the frame came
+  from the internet and the first relay is the gateway that put it on the radio. Those frames,
+  in the traffic list and the chat, are marked **NET**.
+- Over the net console the frame header is stored too: hops left, and whether a gateway handled
+  the frame (uploaded it, or brought it from the internet; not set means radio only so far).
+  Radio frames from other regions that crossed the internet look like local relayed frames: the
+  firmware leaves no mark of it that survives the next relay.
 - Each new frame briefly draws its path on the map. Clicking a frame keeps its path drawn,
   zooms to it and shows the details: full path, message ID, origin hardware and firmware, and
   the signal of each hop of a HEY beacon.
@@ -243,6 +253,9 @@ Enabling KISS together with the net console counts each frame twice. See
 `frames`, `links` and `paths` take the window as query parameters: `limit` (a number or `all`,
 default 30), `kinds` (comma-separated `message,position,hey,control,other`, default all) and `copies`
 (`true`/`false`, default `true`). A bad value is answered with `422` and a Problem Details body.
+Every frame, and every chat message, has a `route`: `{"kind":"direct"}`, `{"kind":"relayed"}` or
+`{"kind":"internet","gateway":"<call>"}`; frames from the net console also have a `header`
+(`flags`, `last_hw`, `max_hop`, `gateway_handled`).
 
 WebSocket:
 

@@ -161,6 +161,7 @@ impl Assembler {
                     firmware: None,
                     source: SourceKind::Kiss,
                     msg_id: None,
+                    header: None,
                 };
                 self.pending.replace(frame).into_iter().collect()
             }

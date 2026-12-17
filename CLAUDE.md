@@ -64,7 +64,8 @@ in [`README.md`](README.md).
 | `src/config/`          | settings: `cli.rs` (clap + env), `file.rs` (TOML), `render.rs` (dump), `values.rs` (level, facility, CIDR, header) |
 | `src/logging/`         | `tracing` outputs: stdout, file, syslog (`syslog.rs`, RFC 5424 on its own thread), access log; `START`/`STOP` under target `lifecycle` |
 | `src/clock.rs`         | pure time formatting                                                 |
-| `src/frame.rs`         | `Frame`/`Observation` shared by the sources, callsign/path/HEY parsing |
+| `src/frame.rs`         | `Frame`/`Observation` shared by the sources, callsign/path/HEY parsing, the MeshCom header (flags, last hardware) |
+| `src/origin.rs`        | where a frame comes from: direct, relayed, from the internet (sender hardware 0, gateway = first relay) — pure |
 | `src/control.rs`       | control frames: `{CET}`/`{SET}`/`{MCP}` tags, `{CET}` time — pure    |
 | `src/aprs.rs`          | APRS position: uncompressed and compressed (base-91, GGA altitude); the MeshCom report in the comment (`/B=`, `/T=`…, name after `#`) — pure |
 | `src/console/`         | source: net console `RX_FRAME` lines and the raw MeshCom frame       |
@@ -94,6 +95,10 @@ in [`README.md`](README.md).
 - A link `A → B` means B received A. Links come from frame paths (origin, relays in order) plus
   the node's own reception when it measured the signal. HEY payloads (`R<n>;hw,rssi,snr;…`) carry
   the signal of every hop, measured by the hop's receiver.
+- Sender hardware 0 means an app, web client or server: the frame came from the internet, and the
+  first relay is the gateway that put it on the radio. The header's server flag (0x80) is set by
+  a gateway both when it injects and when it relays while online; the last-hardware 0x80 bit is
+  set by every relay. Neither marks internet frames on its own.
 - The firmware's `/getparam/` only answers when the request line says `HTTP/1.1`.
 - A text frame whose text starts with `{CET}`, `{SET}`, `{MCP}` or `{mcp}` is a control frame
   (kind `control`), not chat: the firmware never forwards it as text. `{CET}YYYY-MM-DD hh:mm:ss`

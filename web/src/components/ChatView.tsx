@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 
 import { api } from '../lib/config';
-import { ago, clock } from '../lib/format';
+import { ago, clock, INTERNET_TITLE, routeText } from '../lib/format';
 import { useLive } from '../lib/live';
 import { CHAT_SEARCH_FIELDS, saveSettings, settings, type ChatSearchField } from '../lib/settings';
 import { Call, CallList, Highlighted } from './Call';
@@ -61,6 +61,11 @@ function Message({ m, showDest, now, marks = {} }: { m: ChatMessageView; showDes
         <span className="from">
           <Call call={m.origin} query={marks.callsign} />
         </span>
+        {m.route.kind === 'internet' && (
+          <span className="net" title={routeText(m.route) ?? INTERNET_TITLE}>
+            NET
+          </span>
+        )}
         {showDest && (
           <span>
             → <Call call={dest} query={marks.callsign} />

@@ -280,6 +280,7 @@ mod tests {
     fn msg(id: u128, at: u64, copy: u32, msg_id: Option<u32>, origin: &str, dest: &str, text: &str) -> Reception {
         Reception {
             id: Uuid::from_u128(id),
+            route: crate::origin::Origin::Relayed,
             at,
             copy,
             path: vec![origin.into()],
@@ -295,6 +296,7 @@ mod tests {
                 firmware: None,
                 source: SourceKind::Console,
                 msg_id,
+                header: None,
             },
         }
     }
