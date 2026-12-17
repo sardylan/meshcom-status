@@ -37,7 +37,7 @@ level = "info"
 # Path of the access log file
 filename = "meshcom-status-access.log"
 # Headers that carry the client's address behind a reverse proxy
-real_ip_headers = []
+real_ip_headers = ["X-Forwarded-For"]
 # Proxies whose client address headers are believed
 trusted_proxies = ["127.0.0.1/32", "::1/128"]
 

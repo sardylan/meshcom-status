@@ -173,7 +173,8 @@ pub(crate) struct Cli {
     /// Headers that carry the client's address behind a reverse proxy.
     ///
     /// Comma-separated, for example X-Forwarded-For or X-Real-IP or Forwarded; the first one
-    /// present is used, only when the request comes from a trusted proxy. Default: none
+    /// present is used, only when the request comes from a trusted proxy; none reads no header.
+    /// Default: X-Forwarded-For
     #[arg(long, value_name = "HEADERS", value_delimiter = ',', env = "MESHCOM_STATUS_LOG_ACCESS_REAL_IP_HEADERS", help_heading = H_ACCESS)]
     pub(crate) log_access_real_ip_headers: Option<Vec<String>>,
 

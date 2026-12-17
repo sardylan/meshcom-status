@@ -221,9 +221,10 @@ Error responses use the Problem Details format (RFC 9457), with
 ### 8.2 The client's address behind a reverse proxy
 
 - By default the client is the peer of the connection.
-- A setting lists the headers that carry the real client's address (for example
-  `X-Forwarded-For`, `X-Real-IP`, `Forwarded`); empty by default. Another lists the trusted
-  proxies (addresses or CIDR blocks), by default the loopback addresses.
+- A setting lists the headers that carry the real client's address (`X-Forwarded-For`,
+  `X-Real-IP`, `Forwarded`), by default `X-Forwarded-For`, with a value that reads no header.
+  Another lists the trusted proxies (addresses or CIDR blocks), by default the loopback
+  addresses. The default is safe: only a proxy on the same host is believed.
 - The headers are read **only when the peer is a trusted proxy**, since any client can send
   them. The first listed header present in the request is used; the others are ignored.
 - A header with several addresses (`X-Forwarded-For`, or the `for=` of each `Forwarded`

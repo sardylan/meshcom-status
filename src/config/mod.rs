@@ -261,6 +261,10 @@ fn access_filename_next_to(log_file: &Path) -> PathBuf {
     log_file.with_file_name(format!("{PROGRAM}-access.log"))
 }
 
+fn default_real_ip_headers() -> Vec<String> {
+    vec!["X-Forwarded-For".to_owned()]
+}
+
 fn default_trusted_proxies() -> Vec<IpNet> {
     ["127.0.0.1/32", "::1/128"]
         .iter()
@@ -304,7 +308,7 @@ fn defaults_text() -> Vec<(&'static str, String)> {
             "log_access_filename",
             format!("{PROGRAM}-access.log in the folder of the log file"),
         ),
-        ("log_access_real_ip_headers", "none".to_owned()),
+        ("log_access_real_ip_headers", default_real_ip_headers().join(",")),
         (
             "log_access_trusted_proxies",
             default_trusted_proxies()
@@ -434,7 +438,10 @@ fn check_filename(setting: &'static str, (path, origin): (PathBuf, Origin)) -> R
 }
 
 fn check_header_names((names, origin): (Vec<String>, Origin)) -> Result<Vec<String>> {
-    let names: Vec<String> = names.into_iter().filter(|n| !n.trim().is_empty()).collect();
+    let names: Vec<String> = names
+        .into_iter()
+        .filter(|n| !n.trim().is_empty() && !n.trim().eq_ignore_ascii_case("none"))
+        .collect();
     match names
         .iter()
         .find(|n| axum::http::HeaderName::from_bytes(n.trim().as_bytes()).is_err())
@@ -534,7 +541,10 @@ fn build_log(p: &Partial) -> Result<LogConfig> {
                 "log.access.filename",
                 with_default(p.log_access_filename.clone(), access_default),
             )?,
-            real_ip_headers: check_header_names(with_default(p.log_access_real_ip_headers.clone(), vec![]))?,
+            real_ip_headers: check_header_names(with_default(
+                p.log_access_real_ip_headers.clone(),
+                default_real_ip_headers(),
+            ))?,
             trusted_proxies: with_default(p.log_access_trusted_proxies.clone(), default_trusted_proxies()).0,
         },
     })
@@ -840,7 +850,7 @@ mod tests {
             log_syslog_enabled: Some((true, Origin::CommandLine)),
             log_syslog_protocol: Some((SyslogProtocol::Tcp, Origin::CommandLine)),
             log_syslog_facility: Some(("local3".parse().unwrap(), Origin::CommandLine)),
-            log_access_real_ip_headers: Some((vec!["X-Forwarded-For".into()], Origin::CommandLine)),
+            log_access_real_ip_headers: Some((vec!["X-Real-IP".into()], Origin::CommandLine)),
             log_access_trusted_proxies: Some((vec!["10.0.0.0/8".parse().unwrap()], Origin::CommandLine)),
             web_https_enabled: Some((true, Origin::CommandLine)),
             web_headers: Some((
@@ -864,6 +874,28 @@ mod tests {
             let (back, _) = resolve_from(Partial::default(), PathBuf::from("a.toml"), Some(&text)).unwrap();
             assert_eq!(back, original, "{text}");
         });
+    }
+
+    #[test]
+    fn client_address_header_defaults_to_x_forwarded_for() {
+        let headers = |layer: Partial, file: Option<&str>| {
+            resolve_from(layer, PathBuf::from("a.toml"), file)
+                .unwrap()
+                .0
+                .log
+                .access
+                .real_ip_headers
+        };
+        assert_eq!(headers(Partial::default(), None), ["X-Forwarded-For"]);
+        let cli = |values: &[&str]| Partial {
+            log_access_real_ip_headers: Some((values.iter().map(|&v| v.to_owned()).collect(), Origin::CommandLine)),
+            ..Partial::default()
+        };
+        assert_eq!(headers(cli(&[" X-Real-IP "]), None), ["X-Real-IP"]);
+        assert!(headers(cli(&["none"]), None).is_empty());
+        assert!(headers(cli(&[""]), None).is_empty());
+        assert!(headers(Partial::default(), Some("[log.access]\nreal_ip_headers = []\n")).is_empty());
+        assert!(resolve_from(cli(&["bad header"]), PathBuf::from("a.toml"), None).is_err());
     }
 
     #[test]

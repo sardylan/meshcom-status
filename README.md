@@ -450,9 +450,25 @@ the duration in seconds added, so GoAccess or fail2ban read it as is:
 ```
 
 `/health` is logged only at level `debug`. When disabled, the lines go to standard output.
-Behind a reverse proxy, list the headers that carry the client's address in `real_ip_headers`
-(for example `X-Forwarded-For`) and the proxies in `trusted_proxies` (by default the loopback
-addresses): the headers are read only on requests from those proxies, from the right.
+Behind a reverse proxy, the client's address comes from a header set by the proxy:
+
+- `real_ip_headers`: the headers that carry it, by default `X-Forwarded-For`; `X-Real-IP` and
+  `Forwarded` (RFC 7239) work too. When several are listed, the first one present is used.
+  `none` (or `[]` in the file) reads no header.
+- `trusted_proxies`: the proxies whose headers are believed (addresses or CIDR blocks), by
+  default the loopback addresses. On requests from any other address the headers are ignored,
+  since any client can send them, and the peer of the connection is the client.
+- A list of addresses (`X-Forwarded-For: client, proxy1, proxy2`) is read from the right: the
+  client is the rightmost address that is not a trusted proxy. Values that are not IP addresses
+  are not believed.
+
+For example, behind nginx on another host that sets `X-Real-IP`:
+
+```toml
+[log.access]
+real_ip_headers = ["X-Real-IP"]
+trusted_proxies = ["192.0.2.10/32"]
+```
 
 | Output  | Single binary                 | Debian package                              | Container        |
 |---------|-------------------------------|---------------------------------------------|------------------|
