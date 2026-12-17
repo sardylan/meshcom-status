@@ -262,6 +262,15 @@ main { min-height: 0; position: relative; }
 .frames .detail { display: none; margin-top: 4px; }
 .frames li.selected .detail { display: block; }
 .frames .hops { margin: 2px 0 0; padding-left: 16px; }
+.frames .copies { list-style: none; margin: 6px 0 2px; padding: 0; display: grid; gap: 2px; }
+.frames .copies li { padding: 0; border: 0; }
+.frames .copies li:hover { background: none; }
+.frames .copies button { display: grid; grid-template-columns: auto auto 1fr; gap: 6px; align-items: baseline; width: 100%; text-align: left; font: inherit; font-size: 12px; color: var(--muted); background: var(--bg); border: 1px solid var(--line); border-radius: 4px; padding: 3px 6px; cursor: pointer; }
+.frames .copies button:hover { border-color: var(--path); }
+.frames .copies button.active { color: var(--fg); border-color: var(--path); box-shadow: inset 3px 0 0 var(--path); }
+.frames .copies .n { font-weight: 600; font-variant-numeric: tabular-nums; }
+.frames .copies .t { font-variant-numeric: tabular-nums; }
+.frames .copies .v { overflow-wrap: anywhere; }
 
 #map-wrap {
   flex: 1;

@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 import { CONFIG } from '../lib/config';
+import { groupCopies, type FrameGroup } from '../lib/copies';
 import { ago, clock, KIND_LABEL, reportDetails, signalText, SNR_COLORS } from '../lib/format';
 import { useLive } from '../lib/live';
 import { saveSettings, settings, type PanelTab } from '../lib/settings';
@@ -47,63 +48,104 @@ function Filters() {
   );
 }
 
-function FrameRow({ f, selected, fresh, onClick }: { f: FrameView; selected: boolean; fresh: boolean; onClick: () => void }) {
-  const via = f.relays.length ? (
+function via(f: FrameView) {
+  return f.relays.length ? (
     <>
       via <CallList calls={f.relays} sep=", " />
     </>
   ) : (
     'direct'
   );
+}
+
+function CopyDetail({ f }: { f: FrameView }) {
   const hops = (f.hops ?? []).map((h, i) => ({ from: f.path[i] ?? '?', to: f.path[i + 1] ?? '?', text: `${h.rssi} dBm, SNR ${h.snr} dB` }));
   return (
-    <li className={`${selected ? 'selected' : ''}${fresh ? ' fresh' : ''}`} onClick={onClick}>
-      <div className="head">
-        <span className={`badge k-${f.kind}`}>{KIND_LABEL[f.kind]}</span>
-        <span className="who">
-          <FrameTitle f={f} />
-        </span>
-        {f.copy > 1 && <span className="copy">copy {f.copy}</span>}
-        <span className="time">{clock(f.received_at)}</span>
-      </div>
-      <div className="body">{frameSummary(f)}</div>
-      <div className="via">
-        {via} · {signalText(f.rssi, f.snr)}
-      </div>
-      {selected && (
-        <div className="detail">
-          path: <CallList calls={f.path} sep=" → " />
+    <div className="detail">
+      path: <CallList calls={f.path} sep=" → " />
+      <br />
+      {f.msg_id ? `msg id ${f.msg_id} · ` : ''}from {f.source}
+      <br />
+      origin hw {f.hw ?? '—'} · fw {f.firmware ?? '—'}
+      {reportDetails(f.report).length > 0 && (
+        <>
           <br />
-          {f.msg_id ? `msg id ${f.msg_id} · ` : ''}from {f.source}
-          <br />
-          origin hw {f.hw ?? '—'} · fw {f.firmware ?? '—'}
-          {reportDetails(f.report).length > 0 && (
-            <>
-              <br />
-              {reportDetails(f.report).join(' · ')}
-            </>
-          )}
-          {f.kind === 'position' && f.text && (
-            <>
-              <br />
-              raw: <code>{f.text}</code>
-            </>
-          )}
-          {hops.length > 0 && (
-            <>
-              <br />
-              hop signals:
-              <ul className="hops">
-                {hops.map((h, i) => (
-                  <li key={i}>
-                    <Call call={h.from} /> → <Call call={h.to} />: {h.text}
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
-        </div>
+          {reportDetails(f.report).join(' · ')}
+        </>
       )}
+      {f.kind === 'position' && f.text && (
+        <>
+          <br />
+          raw: <code>{f.text}</code>
+        </>
+      )}
+      {hops.length > 0 && (
+        <>
+          <br />
+          hop signals:
+          <ul className="hops">
+            {hops.map((h, i) => (
+              <li key={i}>
+                <Call call={h.from} /> → <Call call={h.to} />: {h.text}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </div>
+  );
+}
+
+interface GroupRowProps {
+  group: FrameGroup;
+  selectedId: string | null;
+  fresh: boolean;
+  onSelect: (f: FrameView | null) => void;
+}
+
+function GroupRow({ group, selectedId, fresh, onSelect }: GroupRowProps) {
+  const first = group.copies[0] as FrameView;
+  const chosen = group.copies.find((f) => f.id === selectedId);
+  const shown = chosen ?? first;
+  const many = group.copies.length > 1;
+  return (
+    <li className={`${chosen ? 'selected' : ''}${fresh ? ' fresh' : ''}`} onClick={() => onSelect(chosen ? null : first)}>
+      <div className="head">
+        <span className={`badge k-${first.kind}`}>{KIND_LABEL[first.kind]}</span>
+        <span className="who">
+          <FrameTitle f={first} />
+        </span>
+        {many && <span className="copy">received {group.copies.length}×</span>}
+        <span className="time">{clock(first.received_at)}</span>
+      </div>
+      <div className="body">{frameSummary(first)}</div>
+      <div className="via">
+        {via(shown)} · {signalText(shown.rssi, shown.snr)}
+      </div>
+      {chosen && many && (
+        <ol className="copies" aria-label="Copies, in order of reception">
+          {group.copies.map((f, i) => (
+            <li key={f.id}>
+              <button
+                type="button"
+                className={f.id === chosen.id ? 'active' : ''}
+                aria-pressed={f.id === chosen.id}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onSelect(f);
+                }}
+              >
+                <span className="n">#{i + 1}</span>
+                <span className="t">{clock(f.received_at)}</span>
+                <span className="v">
+                  {via(f)} · {signalText(f.rssi, f.snr)}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ol>
+      )}
+      {chosen && <CopyDetail f={chosen} />}
     </li>
   );
 }
@@ -163,7 +205,8 @@ function Legend() {
           <span className="badge k-other">…</span>anything else
         </li>
         <li>
-          <span className="copy">copy 2</span>the same frame again, through another path
+          <span className="copy">received 3×</span>the same frame heard 3 times, through different paths: open it to list the copies in order of reception and
+          pick one to draw its path
         </li>
       </ul>
     </section>
@@ -172,7 +215,7 @@ function Legend() {
 
 interface Props {
   selectedFrameId: string | null;
-  onSelectFrame: (f: FrameView) => void;
+  onSelectFrame: (f: FrameView | null) => void;
   onFocusNode: (call: string) => void;
 }
 
@@ -185,6 +228,7 @@ export function Panel({ selectedFrameId, onSelectFrame, onFocusNode }: Props) {
     return () => clearInterval(t);
   }, []);
 
+  const groups = useMemo(() => groupCopies(live.frames), [live.frames]);
   const nodes = Object.values(live.nodes).sort((a, b) => Date.parse(b.last_seen) - Date.parse(a.last_seen));
   const placed = (call: string) => live.nodes[call]?.position != null;
   const drawn = live.links.filter((l) => placed(l.from) && placed(l.to)).length;
@@ -226,8 +270,14 @@ export function Panel({ selectedFrameId, onSelectFrame, onFocusNode }: Props) {
         <section className="tab">
           <Filters />
           <ul className="frames">
-            {live.frames.map((f) => (
-              <FrameRow key={f.id} f={f} selected={f.id === selectedFrameId} fresh={f === live.fresh} onClick={() => onSelectFrame(f)} />
+            {groups.map((g) => (
+              <GroupRow
+                key={g.key}
+                group={g}
+                selectedId={selectedFrameId}
+                fresh={live.fresh !== null && g.copies.includes(live.fresh)}
+                onSelect={onSelectFrame}
+              />
             ))}
           </ul>
         </section>

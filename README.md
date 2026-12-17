@@ -204,8 +204,11 @@ The side panel lists the frames of the window, newest first:
   (nodes without GPS or NTP set their clock from them; the time is UTC, despite the name, and is
   shown in UTC and local time), `{SET}` hop settings, `{MCP}` remote commands. Nodes never
   forward them as text. They are not chat: the Chat view and the message counts leave them out.
-- The same frame received again through another path is marked **copy 2**, **copy 3**, ... (by
-  MeshCom message ID, within an hour).
+- The same frame received again through other paths is one entry, marked **received 3×**: the
+  receptions with the same MeshCom message ID and sender within 10 minutes of the first (copies
+  arrive within seconds; IDs are reused later). Opening the entry lists the copies in order of
+  reception, with their relays and signal; picking one draws its path on the map and shows its
+  details.
 - Each new frame briefly draws its path on the map. Clicking a frame keeps its path drawn,
   zooms to it and shows the details: full path, message ID, origin hardware and firmware, and
   the signal of each hop of a HEY beacon.

@@ -81,8 +81,8 @@ export function MapView({ visible }: { visible: boolean }) {
     [live.paths, live.links],
   );
 
-  const selectFrame = useCallback((f: FrameView) => {
-    setSelection((s) => (s?.frame?.id === f.id ? null : { key: pathKey(f.path), segment: null, frame: f, fallback: framePath(f), fit: true }));
+  const selectFrame = useCallback((f: FrameView | null) => {
+    setSelection(f ? { key: pathKey(f.path), segment: null, frame: f, fallback: framePath(f), fit: true } : null);
   }, []);
 
   const selectPath = useCallback((key: string) => {
